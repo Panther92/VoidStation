@@ -1539,5 +1539,15 @@
   "inst.kb.hi": "हिन्दी",
   "inst.kb.ta": "தமிழ்",
   "inst.kb.ml": "മലയാളം",
-  "inst.kb.th": "ไทย + US"
+  "inst.kb.th": "ไทย + US",
+  "account.pickerTitle": "Escolher perfil",
+  "account.pickerTitleLocked": "VoidStation bloqueado",
+  "account.manage": "Gerenciar contas",
+  "account.guest": "Visitante",
+  "account.guestSub": "Sessão temporária",
+  "account.active": "Ativo",
+  "account.role.admin": "Responsável / administrador",
+  "account.role.standard": "Padrão",
+  "account.role.child": "Infantil",
+  "account.role.guest": "Visitante"
 }
