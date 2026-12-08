@@ -8,6 +8,9 @@ Hotfixes dazu `## 2026.11.1 – …`. Neues kommt zuerst unter `## Testing – <
 ganz oben; die Nummer vergibt `vspub --release` bzw. `vspub --hotfix` beim Freigeben (siehe `RELEASING.md`).
 Ältere Versionen (bis 0.15.0) tragen noch Nummern nach dem alten Schema.
 
+## 2026.12.2 – 2026-12-08
+- Jellyfin: Der Client stürzte direkt nach dem Start ab („module "Adwaita-Dark" is not installed“). Die Theme-Einstellung für Qt-Programme (`QT_STYLE_OVERRIDE`) galt auch für seine QML-Oberfläche – Jellyfin bekommt sie jetzt nicht mehr (abschaltbar je Programm mit `"env_unset"` im Katalog oder in tiles.json). Außerdem startet Jellyfin im Vollbild und mit der Fernseh-Oberfläche (große Kacheln, Bedienung mit Fernbedienung und Controller); bestehende Kacheln stellt das Update um
+
 ## 2026.12.1 – 2026-12-06
 - **Live-System: Gastname wieder lesbar**: Oben rechts auf der Startseite stand im Live-System statt „Gast“ die Rohform der Übersetzungsliste (`{'de': 'Gast', 'en': 'Guest', …}`). Ursache war die Übernahme ins neue Konto-System, die den mehrsprachigen Namen als Text speicherte – jetzt wird er in der gewählten Sprache angezeigt
 
