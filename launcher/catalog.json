@@ -914,7 +914,10 @@
         "type": "xbps",
         "pkg": "jellyfin-desktop"
       },
-      "cmd": "for b in jellyfin-desktop jellyfinmediaplayer jellyfin-media-player; do command -v $b >/dev/null && exec $b; done",
+      "cmd": "for b in jellyfin-desktop jellyfinmediaplayer jellyfin-media-player; do command -v $b >/dev/null && exec $b --fullscreen --tv; done",
+      "env_unset": [
+        "QT_STYLE_OVERRIDE"
+      ],
       "tile": {
         "group": "Unterhaltung",
         "size": "medium",
