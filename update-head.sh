@@ -123,7 +123,7 @@ for f in tiles.json radio.json tvfavs.json settings.json; do [ -f "$TV/$f" ] && 
 sed -n '/^__PAYLOAD_BELOW__$/,$p' "$0" | tail -n +2 | base64 -d | tar -xz -C "$TV" || { warn "Entpacken fehlgeschlagen"; exit 1; }
 for f in tiles.json radio.json tvfavs.json settings.json; do [ -f "$KEEP/$f" ] && cp "$KEEP/$f" "$TV/$f"; done
 rm -rf "$KEEP"
-chmod +x "$TV/launcher.py" "$TV/launcher-start.py" "$TV/home.sh" "$TV/vsctl" "$TV/vsshot" "$TV/xstart" "$TV/qt/voidstation-home.py" "$TV/qt/voidstation-player.py" "$TV/sysfix.sh"
+chmod +x "$TV/launcher.py" "$TV/launcher-start.py" "$TV/home.sh" "$TV/vsctl" "$TV/vsshot" "$TV/xstart" "$TV/qt/voidstation-home.py" "$TV/qt/voidstation-player.py" "$TV/sysfix.sh" "$TV/vsscript"
 # Python-Bytecode mit Pruefsumme statt Dateizeit: build.sh setzt feste Dateizeiten, ein gleich grosser neuer Stand
 # saehe fuer Python sonst unveraendert aus. Scheitert es, uebersetzt Python beim naechsten Start selbst.
 rm -rf "$TV/__pycache__" "$TV/qt/__pycache__" "$TV/vsaccount/__pycache__"
@@ -131,7 +131,7 @@ rm -rf "$TV/__pycache__" "$TV/qt/__pycache__" "$TV/vsaccount/__pycache__"
 rm -rf "${TV:?}/bin"
 mkdir -p "$TV/sounds" "$TV/accounts"
 chmod 700 "$TV/accounts"
-python3 -m compileall -q --invalidation-mode checked-hash "$TV/launcher.py" "$TV/tvindex.py" "$TV/discid.py" "$TV/gameprofiles.py" "$TV/vsx11.py" "$TV/vsreport.py" "$TV/vssound.py" "$TV/vsaccount" "$TV/qt" || warn "Bytecode nicht vorbereitet"
+python3 -m compileall -q --invalidation-mode checked-hash "$TV/launcher.py" "$TV/tvindex.py" "$TV/discid.py" "$TV/gameprofiles.py" "$TV/vsx11.py" "$TV/vsreport.py" "$TV/vssound.py" "$TV/vsaccount" "$TV/vsscript" "$TV/qt" || warn "Bytecode nicht vorbereitet"
 echo "__VS_VERSION__" > "$TV/VERSION"
 echo '__VS_VERSION_B64__' | base64 -d > "$TV/version.json" 2>/dev/null || true
 cp "$TV/openbox/"{rc.xml,menu.xml,autostart} "$HOMEDIR/.config/openbox/"
@@ -330,8 +330,8 @@ fi
 
 # Bluetooth: bluetoothctl braucht die Gruppe bluetooth (wirkt nach dem naechsten Neustart)
 getent group bluetooth >/dev/null && usermod -aG bluetooth "$VSUSER" || true
-# DVD-Laufwerk lesen (Videos & Musik: DVDs; wirkt nach dem naechsten Neustart)
-for g in optical cdrom; do getent group "$g" >/dev/null && usermod -aG "$g" "$VSUSER" || true; done
+# Eingabe- und DVD-Gruppen (Controller ueber evdev/uinput, DVDs in Videos & Musik; wirkt nach dem naechsten Neustart)
+for g in input optical cdrom; do getent group "$g" >/dev/null && usermod -aG "$g" "$VSUSER" || true; done
 
 # Bluetooth & Controller (BlueZ-Einstellungen, udev-Regeln, uinput): sysfix.sh
 

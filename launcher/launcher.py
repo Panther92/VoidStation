@@ -18,6 +18,7 @@ Lauscht ausschliesslich auf 127.0.0.1.
 
 import csv
 import datetime
+import errno
 import hashlib
 import json
 import os
@@ -7375,6 +7376,48 @@ def wake_sources(before, after, irq=True):
     return ", ".join(parts) or "unbekannt"
 
 
+GAMEPAD_WAKE = threading.Event()
+GAMEPAD_RESET_STAMP = Path("/run/voidstation/gamepad-reset-ts")
+
+
+def _boottime_gap() -> float:
+    """Differenz zwischen CLOCK_BOOTTIME (zaehlt Standby mit) und CLOCK_MONOTONIC."""
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+    except (AttributeError, OSError):
+        return 0.0
+
+
+def _gamepad_reset_recent(max_age: float = 15.0, stamp_path: Path | None = None) -> bool:
+    """True, wenn voidstation-gamepad vor kurzem (innerhalb max_age Sekunden) lief."""
+    p = stamp_path or GAMEPAD_RESET_STAMP
+    txt = _sysread(p)
+    if not txt:
+        return False
+    try:
+        ts = float(txt.split()[0])
+        now = time.clock_gettime(time.CLOCK_BOOTTIME)
+    except (ValueError, AttributeError, OSError):
+        return False
+    return 0.0 <= now - ts < max_age
+
+
+def _evdev_alive(path: str, dev: Any) -> bool:
+    """Prueft, ob ein geoeffnetes evdev-Geraet noch zu derselben Geraetedatei gehoert und reagiert."""
+    try:
+        fd = dev.fd
+        if fd < 0:
+            return False
+        st_fd = os.fstat(fd)
+        st_path = os.stat(path)
+        if st_fd.st_ino != st_path.st_ino or st_fd.st_rdev != st_path.st_rdev:
+            return False
+        dev.active_keys()
+        return True
+    except OSError:
+        return False
+
+
 def resume_watcher():
     """Nach dem Standby: Aufloesung erneut setzen (manche HDMI-Ausgaenge kommen sonst mit anderem Modus zurueck –
     apply_resolution aendert nur, was abweicht) und Weckgrund bzw. Abbruch ins Protokoll schreiben.
@@ -7410,6 +7453,18 @@ def resume_watcher():
                 DISPLAY_RATE.reapply()                  # laeuft vorn ein Video, wieder dessen Rate
             except Exception as e:  # noqa: BLE001
                 log("Aufloesung nach dem Standby:", e)
+            try:
+                if not _gamepad_reset_recent():
+                    r = subprocess.run(["sudo", "-n", PKG_HELPER, "gamepad-reset", "resume"],
+                                       capture_output=True, text=True, timeout=15)
+                    out = (r.stdout or "").strip()
+                    if out:
+                        log("USB-Controller nach Standby:", out.splitlines()[-1])
+                    elif r.returncode != 0 and (r.stderr or "").strip():
+                        log("USB-Controller nach Standby:", r.stderr.strip().splitlines()[-1])
+            except (OSError, subprocess.SubprocessError) as e:
+                log("USB-Controller nach Standby:", e)
+            GAMEPAD_WAKE.set()
             g, cnt, wake = gap(), _suspend_counts(), _wakeup_counts()
         last_gap, last_cnt, last_wake = g, cnt, wake
 
@@ -17099,12 +17154,25 @@ def gamepad_watcher():
                 pass
 
     def drop(path):
-        known.pop(path, None)
+        dev = known.pop(path, None)
+        if dev is not None:
+            try:
+                sel.unregister(dev)
+            except (KeyError, ValueError, OSError):
+                pass
+            try:
+                dev.close()
+            except OSError:
+                pass
         acts.pop(path, None)
         rests.pop(path, None)
         for k in [k for k in state if k[0] == path]:
             if state.pop(k):
                 emu_action(k[1], False)
+        for k in [k for k in hold_since if k[0] == path]:
+            hold_since.pop(k, None)
+        for k in [k for k in done if k[0] == path]:
+            done.discard(k)
 
     def fire(path, action, on, ev_time):
         k = (path, action)
@@ -17126,15 +17194,33 @@ def gamepad_watcher():
             threading.Thread(target=emu_action, args=(action, on), daemon=True).start()
 
     last_scan = 0.0
+    last_gap = _boottime_gap()
+    fast_until = 0.0
     hold_since: dict = {}                          # Halte-Aktionen (HOLD_ACTIONS): seit wann gehalten
     done = set()                                   # langes Halten hat schon ausgeloest (einmal je Druck)
     dev: Any                                       # evdev.InputDevice (key.fileobj)
     while True:
-        if time.time() - last_scan > 5:
+        now_mono = time.monotonic()
+        gap = _boottime_gap()
+        if GAMEPAD_WAKE.is_set() or gap - last_gap > 3.0:
+            GAMEPAD_WAKE.clear()
+            if known:
+                log("Standby/Wake erkannt – Gamepad-Home-Watcher liest Geraete neu ein")
+            for p in list(known):
+                drop(p)
+            last_scan = 0.0
+            fast_until = now_mono + 12.0
+        last_gap = gap
+        interval = 1.0 if now_mono < fast_until else 5.0
+        if now_mono - last_scan > interval:
+            for p, d in list(known.items()):
+                if not _evdev_alive(p, d):
+                    log("Gamepad-Geraet getrennt oder ersetzt:", p)
+                    drop(p)
             st_now = pads_stamp()
             rescan(force=st_now != stamp[0] and stamp[0] is not None)
             stamp[0] = st_now
-            last_scan = time.time()
+            last_scan = now_mono
         for key, _ in sel.select(timeout=0.1 if hold_since else 1):
             dev = key.fileobj
             try:
@@ -17153,8 +17239,9 @@ def gamepad_watcher():
                         elif ev.type == ecodes.EV_ABS and "hat" in b and \
                                 ev.code == (ecodes.ABS_HAT0X if b["hat"] == "x" else ecodes.ABS_HAT0Y):
                             fire(dev.path, action, ev.value * b["dir"] > 0, time.monotonic())
-            except OSError:
-                sel.unregister(dev)
+            except OSError as e:
+                if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINTR):
+                    continue
                 drop(dev.path)
         for k, t in list(hold_since.items()):
             if k not in done and time.monotonic() - t >= HOLD_ACTIONS[k[1].rpartition(":")[2]]:

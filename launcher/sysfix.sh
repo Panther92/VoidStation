@@ -27,6 +27,7 @@
 #      weniger als 8 GB RAM (voidstation-zram, beim Start).
 # =====================================================================
 CHROOT="${VOIDSTATION_CHROOT:-0}"
+VSDIR="$(cd "$(dirname "$0")" && pwd)"
 say() { printf '%s\n' "$*"; }
 
 # ---------------------------------------------------------------------
@@ -167,8 +168,9 @@ mkdir -p /etc/udev/rules.d /etc/modules-load.d
 {
   echo "# VoidStation: Controller, Lenkraeder und Joysticks fuer den angemeldeten Benutzer (wird bei Updates neu geschrieben)"
   # Sony, Microsoft, Nintendo, Valve, 8BitDo, Logitech, Hori, PDP, PowerA, Nacon/BigBen, Mad Catz, Razer,
-  # Thrustmaster, GameSir, ShanWan, DragonRise, Betop, Google (Stadia), SteelSeries, Saitek, VKB, Virpil, Nacon (neu)
-  for v in 054c 045e 057e 28de 2dc8 046d 0f0d 0e6f 20d6 24c6 146b 0738 1532 044f 3537 2563 0079 11c0 11c1 18d1 1038 06a3 231d 3344 3285; do
+  # Thrustmaster, GameSir, ShanWan, DragonRise, Betop, Google (Stadia), SteelSeries, Saitek, VKB, Virpil, Nacon (neu),
+  # Zeroplus/Brook, GreenAsia, PantherLord/Twin USB, Sony third-party, Speedlink/XEOX, Harmonix, Retrolink, RivalPlay/USB-Klon
+  for v in 054c 045e 057e 28de 2dc8 046d 0f0d 0e6f 20d6 24c6 146b 0738 1532 044f 3537 2563 0079 11c0 11c1 18d1 1038 06a3 231d 3344 3285 0c12 0e8f 0810 12bd 1a34 1bad 20bc 2f24; do
     V="$(printf '%s' "$v" | tr 'a-f' 'A-F')"
     printf 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="%s", MODE="0660", GROUP="input", TAG+="uaccess"\n' "$v"
     printf 'SUBSYSTEM=="hidraw", KERNELS=="*:%s:*", MODE="0660", GROUP="input", TAG+="uaccess"\n' "$V"
@@ -201,17 +203,25 @@ chmod 644 /etc/xdg-desktop-portal/portals.conf
 say "Flatpak: Dateidialog ueber xdg-desktop-portal (GTK)"
 
 # ---------------------------------------------------------------------
-# 6. Standby: Weckquellen
+# 6. Standby: Weckquellen & USB-Controller-Stabilitaet
 #    Wecken duerfen USB-Tastaturen, -Maeuse und Fernbedienungen mit USB-Empfaenger (HID, Klasse 03).
 #    Der Bluetooth-Adapter (Klasse e0, Unterklasse 01, Protokoll 01) ausdruecklich NICHT: Ein verbundener
 #    BT-Controller verliert beim Einschlafen die Verbindung, der Adapter meldet das und bricht den Standby
 #    sofort ab (NiPoGi, 20.10.2026). Wecken per Controller-Home-Taste klappt ohnehin nicht.
-mkdir -p /etc/udev/rules.d
+#    Kabelgebundene USB-Controller bekommen ausdruecklich KEIN Autosuspend (power/control=on) und KEIN
+#    Wakeup (power/wakeup=disabled), damit sie im Standby/Warmstart nicht in einem haengenden USB-Zustand
+#    stecken bleiben. Zusaetzlich bindet voidstation-gamepad sie beim Start und nach Standby/Wake sauber ein.
+install -D -m 755 "$VSDIR/voidstation-gamepad" /usr/local/sbin/voidstation-gamepad
+mkdir -p /etc/udev/rules.d /etc/elogind/system-sleep /etc/zzz.d/resume
 cat > /etc/udev/rules.d/71-voidstation-wakeup.rules <<'EOF'
 # VoidStation: aus dem Standby wecken per USB-Tastatur, -Maus und Fernbedienung mit USB-Empfaenger (HID, Klasse 03)
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="03", RUN+="/bin/sh -c 'echo enabled > /sys%p/../power/wakeup'"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="03", RUN+="/bin/sh -c 'echo enabled > /sys%p/../power/wakeup'"
 # Bluetooth-Adapter weckt nicht (ein verbundener Controller wuerde den Standby sonst sofort abbrechen)
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", RUN+="/bin/sh -c 'echo disabled > /sys%p/../power/wakeup'"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", RUN+="/bin/sh -c 'echo disabled > /sys%p/../power/wakeup'"
+# Kabelgebundene USB-Controller (XInput 360 / One & USB-HID-Gamepads): kein Autosuspend, kein Remote-Wakeup
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="ff", ATTR{bInterfaceSubClass}=="5d", ATTR{bInterfaceProtocol}=="01", RUN+="/bin/sh -c 'echo on > /sys%p/../power/control 2>/dev/null; echo disabled > /sys%p/../power/wakeup 2>/dev/null'"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="ff", ATTR{bInterfaceSubClass}=="47", ATTR{bInterfaceProtocol}=="d0", RUN+="/bin/sh -c 'echo on > /sys%p/../power/control 2>/dev/null; echo disabled > /sys%p/../power/wakeup 2>/dev/null'"
+ACTION=="add|change", SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", ENV{ID_BUS}=="usb", ENV{ID_INPUT_KEYBOARD}!="1", RUN+="/usr/local/sbin/voidstation-gamepad power-syspath /sys%p"
 # USB-Controller (xHCI)
 ACTION=="add", SUBSYSTEM=="pci", ATTR{class}=="0x0c0330", ATTR{power/wakeup}="enabled"
 EOF
@@ -226,7 +236,33 @@ if [ "$CHROOT" != 1 ]; then                       # schon angeschlossene Geraete
   for d in /sys/bus/pci/devices/*; do
     [ "$(cat "$d/class" 2>/dev/null)" = 0x0c0330 ] && echo enabled > "$d/power/wakeup" 2>/dev/null
   done
+  if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules 2>/dev/null || true
+  fi
+  /usr/local/sbin/voidstation-gamepad power >/dev/null 2>&1 || true
 fi
+cat > /etc/runit/core-services/95-voidstation-gamepad.sh <<'EOF'
+# SPDX-License-Identifier: GPL-3.0-or-later
+# VoidStation (runit core-service): USB-Controller beim Start sauber initialisieren (kein Autosuspend/Wakeup, Re-Bind bei Haengern).
+[ -x /usr/local/sbin/voidstation-gamepad ] && /usr/local/sbin/voidstation-gamepad reset --reason boot >/dev/null 2>&1 || true
+EOF
+chmod 644 /etc/runit/core-services/95-voidstation-gamepad.sh
+cat > /etc/elogind/system-sleep/90-voidstation-gamepad <<'EOF'
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# VoidStation (elogind system-sleep): USB-Controller nach Standby/Wake neu einbinden.
+case "${1:-}" in
+  post) [ -x /usr/local/sbin/voidstation-gamepad ] && /usr/local/sbin/voidstation-gamepad reset --reason resume >/dev/null 2>&1 || true ;;
+esac
+EOF
+chmod 755 /etc/elogind/system-sleep/90-voidstation-gamepad
+cat > /etc/zzz.d/resume/90-voidstation-gamepad <<'EOF'
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# VoidStation (zzz resume): USB-Controller nach Standby/Wake neu einbinden.
+[ -x /usr/local/sbin/voidstation-gamepad ] && /usr/local/sbin/voidstation-gamepad reset --reason resume >/dev/null 2>&1 || true
+EOF
+chmod 755 /etc/zzz.d/resume/90-voidstation-gamepad
 # elogind: nur Suspend-to-RAM ("mem" – nimmt automatisch deep bzw. s2idle laut /sys/power/mem_sleep).
 # Standard waere "mem standby freeze": bricht "mem" ab (Weckereignis beim Einschlafen), versucht elogind
 # sofort "freeze" – auf Geraeten ohne s2idle-Unterstuetzung im BIOS scheitert das (amdgpu: -22) nur laut.
@@ -245,7 +281,6 @@ say "Standby: wecken per USB-Tastatur/-Maus/Fernbedienung (nicht per Bluetooth),
 #    /usr/lib/os-release (Paket base-files); das Original bleibt dort unveraendert, /etc geht laut Spezifikation
 #    vor. noextract haelt xbps davon ab, den Verweis bei einem Update von base-files zurueckzuschreiben.
 #    ID_LIKE=void: Werkzeuge, die Abkoemmlinge kennen, behandeln VoidStation wie Void (fastfetch: Void-Farben).
-VSDIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p /etc/xbps.d
 cat > /etc/xbps.d/voidstation-os-release.conf <<'EOF'
 # VoidStation: eigene /etc/os-release behalten (das Void-Original liegt unveraendert in /usr/lib/os-release)

@@ -1,0 +1,679 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""voidstation-gamepad – USB-Power-Management & Recovery fuer kabelgebundene Controller.
+
+Verhindert, dass kabelgebundene USB-Controller (z. B. RivalPlay PC Controller / XInput-Klone)
+nach einem Warmstart oder nach Standby/Wake im USB-Autosuspend oder in einem haengenden
+Endpoint-/Protokollzustand stecken bleiben, waehrend die LED weiter leuchtet.
+
+Befehle (als root, status auch ohne root):
+  voidstation-gamepad reset [--reason boot|resume|manual] [--force]
+  voidstation-gamepad power
+  voidstation-gamepad power-syspath <syspath>
+  voidstation-gamepad status
+  voidstation-gamepad on | off
+"""
+from __future__ import annotations
+
+import errno
+import fcntl
+import os
+import re
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+USBDEVFS_RESET = (ord("U") << 8) | 20  # 0x5514: _IO('U', 20)
+DEBOUNCE_SECONDS = 15.0
+LOG_MAX_LINES = 100
+
+GAMEPAD_DRIVERS = frozenset({
+    "xpad",
+    "xpadneo",
+    "xone_wired",
+    "xone-wired",
+    "hid-playstation",
+    "hid-sony",
+    "hid-nintendo",
+    "hid-microsoft",
+    "hid-steam",
+    "hid-logitech-rumblepad",
+})
+
+XINPUT_INTERFACES = frozenset({
+    ("ff", "5d", "01"),  # Xbox 360 / XInput
+    ("ff", "47", "d0"),  # Xbox One / Series GIP
+})
+
+EXCLUDED_IFACE_CLASSES = frozenset({"08", "09", "02", "0a"})
+BOOT_HID_INTERFACES = frozenset({("03", "01", "01"), ("03", "01", "02")})
+
+# Tasten-Bitmaske analog zu vscommon.real_keyboards(): echte Tastaturen mit Buchstaben, Ziffern, Space
+_KBD_KEYS = list(range(2, 12)) + list(range(16, 26)) + list(range(30, 39)) + list(range(44, 51)) + [57]
+_PEN_KEYS = (320, 325, 330, 331)  # BTN_TOOL_PEN, BTN_TOOL_FINGER, BTN_TOUCH, BTN_STYLUS
+_PAD_KEYS = (288, 304)            # BTN_TRIGGER, BTN_SOUTH
+
+GAMEPAD_VENDORS = frozenset({
+    "054c", "045e", "057e", "28de", "2dc8", "046d", "0f0d", "0e6f", "20d6", "24c6",
+    "146b", "0738", "1532", "044f", "3537", "2563", "0079", "11c0", "11c1", "18d1",
+    "1038", "06a3", "231d", "3344", "3285", "0c12", "0e8f", "0810", "12bd", "1a34",
+    "1bad", "20bc", "2f24",
+})
+
+GAMEPAD_NAME_RE = re.compile(
+    r"\b(gamepad|controller|joystick|joypad|rivalplay|xbox|x-box|dualshock|dualsense|pro controller|8bitdo|f310|f710)\b",
+    re.I,
+)
+
+
+def _root() -> Path:
+    return Path(os.environ.get("VS_GAMEPAD_ROOT") or "/")
+
+
+def _delay() -> float:
+    raw = os.environ.get("VS_GAMEPAD_DELAY_MS", "250")
+    try:
+        ms = max(0.0, float(raw))
+    except ValueError:
+        ms = 250.0
+    return ms / 1000.0
+
+
+def _paths() -> dict[str, Path]:
+    root = _root()
+    run_dir = root / "run" / "voidstation"
+    return {
+        "root": root,
+        "usb_sys": root / "sys" / "bus" / "usb" / "devices",
+        "usb_dev": root / "dev" / "bus" / "usb",
+        "xpad_bind": root / "sys" / "bus" / "usb" / "drivers" / "xpad" / "bind",
+        "run_dir": run_dir,
+        "stamp": run_dir / "gamepad-reset-ts",
+        "lock": run_dir / "gamepad-reset.lock",
+        "log": run_dir / "gamepad.log",
+        "off_mark": root / "usr" / "local" / "share" / "voidstation" / "gamepad-reset-off",
+    }
+
+
+def _boottime() -> float:
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _write(path: Path, value: str) -> bool:
+    try:
+        path.write_text(value + "\n", encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def _parse_key_mask(text: str) -> int:
+    if not text:
+        return 0
+    bits = struct.calcsize("l") * 8
+    val = 0
+    try:
+        for w in text.split():
+            val = (val << bits) | int(w, 16)
+    except ValueError:
+        return 0
+    return val
+
+
+def _has_any_key(mask: int, codes: tuple[int, ...]) -> bool:
+    return any((mask >> c) & 1 for c in codes)
+
+
+def _has_all_keys(mask: int, codes: list[int]) -> bool:
+    return bool(mask) and all((mask >> c) & 1 for c in codes)
+
+
+def _usb_interfaces(dev_dir: Path) -> list[Path]:
+    prefix = dev_dir.name + ":"
+    seen: dict[str, Path] = {}
+    for base in (dev_dir, dev_dir.parent):
+        try:
+            for p in base.iterdir():
+                if p.name.startswith(prefix) and p.is_dir() and p.name not in seen:
+                    seen[p.name] = p
+        except OSError:
+            pass
+    return [seen[k] for k in sorted(seen)]
+
+
+def _input_dirs(dev_dir: Path, ifaces: list[Path]) -> list[Path]:
+    found: dict[str, Path] = {}
+    roots = [dev_dir] + [i for i in ifaces if i.parent != dev_dir]
+
+    def walk(cur: Path, depth: int) -> None:
+        if depth > 4:
+            return
+        try:
+            entries = sorted(cur.iterdir(), key=lambda x: x.name)
+        except OSError:
+            return
+        for ent in entries:
+            if not ent.is_dir():
+                continue
+            if ent.parent.name == "input" and ent.name.startswith("input"):
+                found[str(ent)] = ent
+                continue
+            if ent.name in ("power", "driver", "subsystem", "firmware_node", "port"):
+                continue
+            if not ent.is_symlink():
+                walk(ent, depth + 1)
+
+    for r in roots:
+        walk(r, 0)
+    return list(found.values())
+
+
+def _iface_driver(iface: Path) -> str:
+    drv = iface / "driver"
+    if not drv.exists():
+        return ""
+    try:
+        return drv.resolve().name
+    except OSError:
+        return os.path.basename(os.readlink(drv)) if drv.is_symlink() else ""
+
+
+def is_usb_gamepad(dev_dir: Path) -> tuple[bool, str]:
+    """Prueft sicher, ob ein USB-Geraet ein Controller/Gamepad ist (schliesst Tastaturen/Maeuse/Hubs/BT/Storage aus)."""
+    name = dev_dir.name
+    if not name or name.startswith("usb") or ":" in name:
+        return False, "not-usb-device"
+    vid = _read(dev_dir / "idVendor").lower()
+    pid = _read(dev_dir / "idProduct").lower()
+    if not vid or not pid:
+        return False, "missing-ids"
+    if _read(dev_dir / "bDeviceClass").lower() == "09":
+        return False, "excluded-hub"
+
+    ifaces = _usb_interfaces(dev_dir)
+    inputs = _input_dirs(dev_dir, ifaces)
+
+    for iface in ifaces:
+        cls = _read(iface / "bInterfaceClass").lower()
+        sub = _read(iface / "bInterfaceSubClass").lower()
+        proto = _read(iface / "bInterfaceProtocol").lower()
+        if cls in EXCLUDED_IFACE_CLASSES:
+            return False, f"excluded-class:{cls}"
+        if (cls, sub, proto) == ("e0", "01", "01"):
+            return False, "excluded-bluetooth"
+        if (cls, sub, proto) in BOOT_HID_INTERFACES:
+            return False, f"excluded-boot-hid:{sub}/{proto}"
+
+    for inp in inputs:
+        mask = _parse_key_mask(_read(inp / "capabilities" / "key"))
+        if _has_all_keys(mask, _KBD_KEYS):
+            return False, "excluded-keyboard"
+
+    for iface in ifaces:
+        drv = _iface_driver(iface)
+        if drv in GAMEPAD_DRIVERS:
+            return True, f"driver:{drv}"
+
+    for iface in ifaces:
+        cls = _read(iface / "bInterfaceClass").lower()
+        sub = _read(iface / "bInterfaceSubClass").lower()
+        proto = _read(iface / "bInterfaceProtocol").lower()
+        if (cls, sub, proto) in XINPUT_INTERFACES:
+            return True, f"xinput:{cls}/{sub}/{proto}"
+
+    for inp in inputs:
+        mask = _parse_key_mask(_read(inp / "capabilities" / "key"))
+        if _has_any_key(mask, _PEN_KEYS):
+            continue
+        has_js = any(p.name.startswith("js") for p in inp.iterdir()) if inp.is_dir() else False
+        if has_js or _has_any_key(mask, _PAD_KEYS):
+            return True, "input-joystick"
+
+    bcfg = _read(dev_dir / "bConfigurationValue")
+    prod_str = f"{_read(dev_dir / 'manufacturer')} {_read(dev_dir / 'product')}".strip()
+    for iface in ifaces:
+        cls = _read(iface / "bInterfaceClass").lower()
+        has_drv = (iface / "driver").exists()
+        if (not has_drv or not bcfg) and cls in ("03", "ff"):
+            if vid in GAMEPAD_VENDORS or GAMEPAD_NAME_RE.search(prod_str):
+                return True, "unbound-gamepad"
+
+    return False, "not-gamepad"
+
+
+def iter_usb_gamepads(usb_sys: Path | None = None) -> list[tuple[Path, str]]:
+    base = usb_sys or _paths()["usb_sys"]
+    if not base.is_dir():
+        return []
+    out: list[tuple[Path, str]] = []
+    for dev_dir in sorted(base.iterdir(), key=lambda p: p.name):
+        if not dev_dir.is_dir() or dev_dir.name.startswith("usb") or ":" in dev_dir.name:
+            continue
+        ok, reason = is_usb_gamepad(dev_dir)
+        if ok:
+            out.append((dev_dir, reason))
+    return out
+
+
+def apply_power(dev_dir: Path) -> dict[str, str]:
+    """Setzt power/control=on (kein Autosuspend) und power/wakeup=disabled auf dem USB-Geraet."""
+    res: dict[str, str] = {}
+    for attr, want in (("control", "on"), ("wakeup", "disabled")):
+        p = dev_dir / "power" / attr
+        if not p.exists():
+            res[attr] = "missing"
+            continue
+        cur = _read(p)
+        if cur == want:
+            res[attr] = f"{want} (unchanged)"
+        elif _write(p, want):
+            res[attr] = f"{cur or '?'} -> {want}"
+        else:
+            res[attr] = f"error (was {cur or '?'})"
+    return res
+
+
+def _resolve_usb_device_from_syspath(syspath: str) -> Path | None:
+    p = Path(syspath)
+    root = _root()
+    if root != Path("/") and not str(p).startswith(str(root)):
+        p = root / str(p).lstrip("/")
+    for cur in (p, *p.parents):
+        if (cur / "idVendor").exists() and (cur / "idProduct").exists() and ":" not in cur.name:
+            return cur
+        if cur == root or cur.name == "devices":
+            break
+    return None
+
+
+def _usb_bus_dev_node(dev_dir: Path) -> Path | None:
+    b = _read(dev_dir / "busnum")
+    d = _read(dev_dir / "devnum")
+    if not (b.isdigit() and d.isdigit()):
+        return None
+    return _paths()["usb_dev"] / f"{int(b):03d}" / f"{int(d):03d}"
+
+
+def _usbdevfs_reset(node: Path) -> str:
+    try:
+        st = node.stat()
+    except OSError:
+        return "no-node"
+    if not stat.S_ISCHR(st.st_mode):
+        return "not-chardev"
+    fd = -1
+    for flags in (os.O_WRONLY, os.O_RDWR):
+        try:
+            fd = os.open(node, flags)
+            break
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EPERM):
+                return f"open-err:{e.errno}"
+    if fd < 0:
+        return "open-denied"
+    try:
+        fcntl.ioctl(fd, USBDEVFS_RESET, 0)
+        return "ok"
+    except OSError as e:
+        return f"ioctl-err:{e.errno}"
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _rebind_interfaces(ifaces: list[Path], delay: float) -> list[str]:
+    actions: list[str] = []
+    for iface in ifaces:
+        drv_link = iface / "driver"
+        if not drv_link.exists():
+            continue
+        try:
+            drv_dir = drv_link.resolve()
+        except OSError:
+            continue
+        unbind_p = drv_dir / "unbind"
+        bind_p = drv_dir / "bind"
+        if not (unbind_p.exists() and bind_p.exists()):
+            continue
+        if _write(unbind_p, iface.name):
+            if delay > 0:
+                time.sleep(delay)
+            ok = _write(bind_p, iface.name)
+            actions.append(f"rebind:{iface.name}={'ok' if ok else 'bind-fail'}")
+    return actions
+
+
+def reset_usb_device(dev_dir: Path, delay: float | None = None) -> dict[str, Any]:
+    """Fuehrt Bus-Reset + Re-Enumeration (authorized 0->1 bzw. unbind/bind) + XInput-Fallback aus."""
+    if delay is None:
+        delay = _delay()
+    steps: list[str] = []
+    apply_power(dev_dir)
+
+    node = _usb_bus_dev_node(dev_dir)
+    if node is not None:
+        r = _usbdevfs_reset(node)
+        steps.append(f"usbdevfs:{r}")
+        if r == "ok" and delay > 0:
+            time.sleep(delay)
+
+    auth = dev_dir / "authorized"
+    enum_ok = False
+    if auth.exists():
+        if _write(auth, "0"):
+            if delay > 0:
+                time.sleep(delay)
+            if _write(auth, "1"):
+                enum_ok = True
+                steps.append("authorized:0->1")
+                if delay > 0:
+                    time.sleep(delay)
+            else:
+                steps.append("authorized:1-fail")
+        else:
+            steps.append("authorized:0-fail")
+
+    ifaces = _usb_interfaces(dev_dir)
+    if not enum_ok:
+        steps.extend(_rebind_interfaces(ifaces, delay) or ["rebind:none"])
+
+    # XInput-Fallback: falls xpad nach Boot/Resume noch nicht geladen oder gebunden ist
+    ifaces = _usb_interfaces(dev_dir)
+    xinput_unbound = [
+        i for i in ifaces
+        if (_read(i / "bInterfaceClass").lower(),
+            _read(i / "bInterfaceSubClass").lower(),
+            _read(i / "bInterfaceProtocol").lower()) in XINPUT_INTERFACES
+        and not (i / "driver").exists()
+    ]
+    if xinput_unbound:
+        if _root() == Path("/") and shutil.which("modprobe"):
+            subprocess.run(["modprobe", "xpad"], capture_output=True, text=True, timeout=5)
+            if delay > 0:
+                time.sleep(delay)
+        xpad_bind = _paths()["xpad_bind"]
+        for i in xinput_unbound:
+            if not (i / "driver").exists() and xpad_bind.exists():
+                ok = _write(xpad_bind, i.name)
+                steps.append(f"xpad-bind:{i.name}={'ok' if ok else 'fail'}")
+
+    pwr = apply_power(dev_dir)
+    return {
+        "dev": dev_dir.name,
+        "id": f"{_read(dev_dir / 'idVendor').lower()}:{_read(dev_dir / 'idProduct').lower()}",
+        "product": _read(dev_dir / "product") or "-",
+        "steps": steps,
+        "power": pwr,
+    }
+
+
+def _append_log(lines: list[str]) -> None:
+    if not lines:
+        return
+    p = _paths()
+    log_file = p["log"]
+    try:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        existing = log_file.read_text(encoding="utf-8", errors="replace").splitlines() if log_file.exists() else []
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        merged = existing + [f"{stamp} {ln}" for ln in lines]
+        merged = merged[-LOG_MAX_LINES:]
+        tmp = log_file.with_name(f".{log_file.name}.tmp.{os.getpid()}")
+        tmp.write_text("\n".join(merged) + "\n", encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, log_file)
+    except OSError:
+        pass
+
+
+def _read_stamp(path: Path) -> float | None:
+    txt = _read(path)
+    if not txt:
+        return None
+    try:
+        return float(txt.split()[0])
+    except ValueError:
+        return None
+
+
+def _write_stamp(path: Path, ts: float) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+        tmp.write_text(f"{ts:.3f}\n", encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+class _Lock:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.fh: Any = None
+
+    def __enter__(self) -> "_Lock":
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.fh = open(self.path, "a+", encoding="utf-8")
+            fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX)
+        except OSError:
+            self.fh = None
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        if self.fh is not None:
+            try:
+                fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                self.fh.close()
+            except OSError:
+                pass
+            self.fh = None
+
+
+def cmd_power() -> int:
+    pads = iter_usb_gamepads()
+    if not pads:
+        return 0
+    lines: list[str] = []
+    for dev_dir, reason in pads:
+        pwr = apply_power(dev_dir)
+        vid = _read(dev_dir / "idVendor").lower()
+        pid = _read(dev_dir / "idProduct").lower()
+        prod = _read(dev_dir / "product") or "-"
+        msg = f"[power] {dev_dir.name} [{vid}:{pid}] {prod} ({reason}): control={pwr['control']}, wakeup={pwr['wakeup']}"
+        print(msg)
+        lines.append(msg)
+    _append_log(lines)
+    return 0
+
+
+def cmd_power_syspath(syspath: str) -> int:
+    dev_dir = _resolve_usb_device_from_syspath(syspath)
+    if dev_dir is None:
+        return 0
+    ok, reason = is_usb_gamepad(dev_dir)
+    if not ok:
+        return 0
+    pwr = apply_power(dev_dir)
+    _append_log([f"[udev-power] {dev_dir.name} ({reason}): control={pwr['control']}, wakeup={pwr['wakeup']}"])
+    return 0
+
+
+def cmd_reset(reason: str, force: bool) -> int:
+    p = _paths()
+    with _Lock(p["lock"]):
+        now = _boottime()
+        if reason == "resume" and not force:
+            last = _read_stamp(p["stamp"])
+            if last is not None and 0.0 <= now - last < DEBOUNCE_SECONDS:
+                msg = f"[reset:{reason}] uebersprungen (Entprellung {now - last:.1f}s < {DEBOUNCE_SECONDS:.0f}s)"
+                print(msg)
+                _append_log([msg])
+                return 0
+
+        if p["off_mark"].exists() and not force:
+            pads = iter_usb_gamepads()
+            for dev_dir, _why in pads:
+                apply_power(dev_dir)
+            msg = f"[reset:{reason}] abgeschaltet (gamepad-reset-off) – nur Power-Regeln auf {len(pads)} Controller(n) gesetzt"
+            print(msg)
+            _append_log([msg])
+            return 0
+
+        pads = iter_usb_gamepads()
+        if not pads:
+            _write_stamp(p["stamp"], now)
+            return 0
+
+        lines: list[str] = []
+        delay = _delay()
+        for dev_dir, why in pads:
+            info = reset_usb_device(dev_dir, delay=delay)
+            msg = (
+                f"[reset:{reason}] {info['dev']} [{info['id']}] {info['product']} ({why}): "
+                + ", ".join(info["steps"])
+                + f" | control={info['power']['control']}, wakeup={info['power']['wakeup']}"
+            )
+            print(msg)
+            lines.append(msg)
+
+        if _root() == Path("/") and shutil.which("udevadm"):
+            subprocess.run(["udevadm", "settle", "--timeout=3"], capture_output=True, text=True)
+        _write_stamp(p["stamp"], _boottime())
+        _append_log(lines)
+        return 0
+
+
+def cmd_status() -> int:
+    p = _paths()
+    auto = "aus (sudo voidstation-gamepad on)" if p["off_mark"].exists() else "an"
+    print(f"Auto-Reset bei Boot/Resume: {auto}")
+    last = _read_stamp(p["stamp"])
+    if last is not None:
+        age = max(0.0, _boottime() - last)
+        print(f"Letzter Reset: vor {age:.1f} s")
+    pads = iter_usb_gamepads()
+    if not pads:
+        print("USB-Controller: keine erkannt")
+    else:
+        print(f"USB-Controller ({len(pads)}):")
+        for dev_dir, why in pads:
+            vid = _read(dev_dir / "idVendor").lower()
+            pid = _read(dev_dir / "idProduct").lower()
+            prod = _read(dev_dir / "product") or "-"
+            ctrl = _read(dev_dir / "power" / "control") or "?"
+            wake = _read(dev_dir / "power" / "wakeup") or "?"
+            ifaces = _usb_interfaces(dev_dir)
+            drvs = sorted({d for d in (_iface_driver(i) for i in ifaces) if d}) or ["-"]
+            inputs = _input_dirs(dev_dir, ifaces)
+            nodes: list[str] = []
+            for inp in inputs:
+                try:
+                    for ch in sorted(inp.iterdir(), key=lambda x: x.name):
+                        if ch.name.startswith(("event", "js")):
+                            nodes.append(ch.name)
+                except OSError:
+                    pass
+            print(
+                f"  {dev_dir.name} [{vid}:{pid}] {prod} ({why}) | driver={','.join(drvs)} "
+                f"| power/control={ctrl} power/wakeup={wake}"
+                + (f" | nodes={','.join(nodes)}" if nodes else "")
+            )
+    if p["log"].is_file():
+        tail_lines = _read(p["log"]).splitlines()[-5:]
+        if tail_lines:
+            print("Letzte Meldungen:")
+            for ln in tail_lines:
+                print(f"  {ln}")
+    return 0
+
+
+def cmd_toggle(on: bool) -> int:
+    p = _paths()
+    if os.geteuid() != 0 and _root() == Path("/"):
+        print("Bitte mit sudo starten: sudo voidstation-gamepad " + ("on" if on else "off"), file=sys.stderr)
+        return 1
+    if on:
+        p["off_mark"].unlink(missing_ok=True)
+        print("USB-Controller Auto-Reset: an")
+    else:
+        p["off_mark"].parent.mkdir(parents=True, exist_ok=True)
+        p["off_mark"].write_text("off\n", encoding="utf-8")
+        os.chmod(p["off_mark"], 0o644)
+        print("USB-Controller Auto-Reset: aus")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help"):
+        print("Benutzung: voidstation-gamepad reset [--reason boot|resume|manual] [--force] | power | power-syspath <pfad> | status | on | off")
+        return 0
+    cmd = argv[0]
+    rest = argv[1:]
+    if cmd == "status":
+        return cmd_status()
+    if cmd == "on":
+        return cmd_toggle(True)
+    if cmd == "off":
+        return cmd_toggle(False)
+    if cmd == "power":
+        if os.geteuid() != 0 and _root() == Path("/"):
+            print("Bitte mit sudo starten: sudo voidstation-gamepad power", file=sys.stderr)
+            return 1
+        return cmd_power()
+    if cmd == "power-syspath":
+        if not rest:
+            print("power-syspath: <syspath> fehlt", file=sys.stderr)
+            return 2
+        if os.geteuid() != 0 and _root() == Path("/"):
+            print("Bitte mit sudo starten", file=sys.stderr)
+            return 1
+        return cmd_power_syspath(rest[0])
+    if cmd == "reset":
+        if os.geteuid() != 0 and _root() == Path("/"):
+            print("Bitte mit sudo starten: sudo voidstation-gamepad reset", file=sys.stderr)
+            return 1
+        reason = "manual"
+        force = False
+        i = 0
+        while i < len(rest):
+            if rest[i] == "--reason" and i + 1 < len(rest):
+                reason = rest[i + 1]
+                i += 2
+            elif rest[i] in ("boot", "resume", "manual"):
+                reason = rest[i]
+                i += 1
+            elif rest[i] == "--force":
+                force = True
+                i += 1
+            else:
+                print(f"Unbekannte Option: {rest[i]}", file=sys.stderr)
+                return 2
+        if reason not in ("boot", "resume", "manual"):
+            print(f"Ungueltiger Grund: {reason}", file=sys.stderr)
+            return 2
+        return cmd_reset(reason, force)
+    print(f"Unbekannter Befehl: {cmd}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

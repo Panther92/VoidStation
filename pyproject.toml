@@ -10,7 +10,7 @@
 # ---------------------------------------------------------------------
 [tool.ruff]
 target-version = "py311"
-extend-include = ["launcher/voidstation-installer", "launcher/voidstation-mullvad"]
+extend-include = ["launcher/voidstation-installer", "launcher/voidstation-mullvad", "launcher/voidstation-gamepad"]
 exclude = ["dist"]
 
 [tool.ruff.lint]

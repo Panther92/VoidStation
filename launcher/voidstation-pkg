@@ -517,6 +517,15 @@ main() {
     suspend)                                # Standby (Weckquellen: sysfix.sh, Abschnitt 6)
       suspend_now
       ;;
+    gamepad-reset)                          # USB-Controller nach Standby/Boot neu einbinden (Fallback aus resume_watcher)
+      reason="${1:-resume}"
+      case "$reason" in
+        boot|resume|manual) ;;
+        *) echo "gamepad-reset: boot | resume | manual"; return 2 ;;
+      esac
+      [ -x /usr/local/sbin/voidstation-gamepad ] || return 0
+      /usr/local/sbin/voidstation-gamepad reset --reason "$reason"
+      ;;
     gpu32)                                  # Steam + NVIDIA: 32-Bit-Bibliotheken passend zum Treiber [--nosync]
       gpu32 "${1:-}"
       ;;
@@ -576,7 +585,7 @@ main() {
       esac
       ;;
     *)
-      echo "Benutzung: voidstation-pkg install|remove|markauto <paket>... | sync | update | check [--nosync] | mirror status|auto | selfupdate [--markers] | gpu32 [--nosync] | kernelpurge | syslog | perf on|off|status | mullvad install|update|remove|status|latest|restart | channel stable|main|auto | repo ensure|status | xserver ensure|repair|status | ssh on|off|status | bluetooth on|off|status | suspend"
+      echo "Benutzung: voidstation-pkg install|remove|markauto <paket>... | sync | update | check [--nosync] | mirror status|auto | selfupdate [--markers] | gpu32 [--nosync] | kernelpurge | syslog | perf on|off|status | mullvad install|update|remove|status|latest|restart | channel stable|main|auto | repo ensure|status | xserver ensure|repair|status | ssh on|off|status | bluetooth on|off|status | suspend | gamepad-reset [boot|resume|manual]"
       return 2
       ;;
   esac
