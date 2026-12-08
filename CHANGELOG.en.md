@@ -8,6 +8,9 @@ hotfixes to it `## 2026.11.1 – …`. New changes go first under `## Testing �
 at the top; `vspub --release` or `vspub --hotfix` assigns the number when releasing (see `RELEASING.md`).
 Older versions (up to 0.15.0) still use the old numbering.
 
+## 2026.12.3 – 2026-12-08
+- **Wired USB controllers after reboot and sleep/wake**: Wired controllers (such as XInput and third-party PC gamepads) now have USB autosuspend and remote wakeup disabled (keyboards, mice, and USB remotes still wake the system). Connected USB controllers are cleanly re-enumerated on boot and after resuming from standby, and both the home/player UI and the Guide/screenshot watcher automatically drop stale input descriptors and reattach after wake without unplugging and replugging the USB cable. Check state with `voidstation-gamepad status` or disable automatic resets with `sudo voidstation-gamepad off`
+
 ## 2026.12.2 – 2026-12-08
 - Jellyfin: the client crashed right after starting (“module "Adwaita-Dark" is not installed”). The theme setting for Qt programs (`QT_STYLE_OVERRIDE`) also applied to its QML interface – Jellyfin no longer gets it (can be set per program with `"env_unset"` in the catalog or in tiles.json). Jellyfin now also starts full screen with the TV interface (large tiles, remote and controller navigation); the update switches existing tiles
 
