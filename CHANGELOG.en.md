@@ -9,8 +9,10 @@ at the top; `vspub --release` or `vspub --hotfix` assigns the number when releas
 Older versions (up to 0.15.0) still use the old numbering.
 
 ## Testing – 2026-12-08
-- Jellyfin: the client crashed right after starting (“module "Adwaita-Dark" is not installed”). The theme setting for Qt programs (`QT_STYLE_OVERRIDE`) also applied to its QML interface – Jellyfin no longer gets it (can be set per program with `"env_unset"` in the catalog or in tiles.json). Jellyfin now also starts full screen with the TV interface (large tiles, remote and controller navigation); the update switches existing tiles
 - **Your own background picture for the home screen**: Settings → Appearance → Background shows the pictures (JPG, PNG, WebP) from the new `share/Wallpapers` folder of the share as previews; “Default” brings back the background of the color scheme. A veil in the background color of the color scheme lies over the picture – dark schemes darken it, the light one brightens it – so that text and tiles stay readable from the sofa. The choice is stored per profile; “High Contrast” deliberately shows no picture
+
+## 2026.12.2 – 2026-12-08
+- Jellyfin: the client crashed right after starting (“module "Adwaita-Dark" is not installed”). The theme setting for Qt programs (`QT_STYLE_OVERRIDE`) also applied to its QML interface – Jellyfin no longer gets it (can be set per program with `"env_unset"` in the catalog or in tiles.json). Jellyfin now also starts full screen with the TV interface (large tiles, remote and controller navigation); the update switches existing tiles
 
 ## 2026.12.1 – 2026-12-06
 - **Live system: guest name readable again**: In the live system the top right of the home screen showed the raw translation list (`{'de': 'Gast', 'en': 'Guest', …}`) instead of “Guest”. The migration into the new account system stored the multilingual name as plain text – it is now shown in the selected language
