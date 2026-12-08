@@ -457,6 +457,8 @@ class AppManager:
         penv.update(emu_env)
         penv.update(game_fx_env(tid))
         penv.update(env or {})
+        for k in app_env_unset(tid):                    # z. B. Jellyfin: QT_STYLE_OVERRIDE bricht QML-Oberflaechen
+            penv.pop(k, None)
         self.pause_background(keep=tid)                 # anderes Programm kommt nach vorn: Emulatoren anhalten
         proc = subprocess.Popen(args, cwd=str(Path.home()), stdin=subprocess.DEVNULL, env=penv,
                                 stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -5408,6 +5410,23 @@ def pad_mouse_default(tile_id):
             return a["mouse"]
         return (a.get("tile") or {}).get("group") != "Spiele"
     return True
+
+
+def app_env_unset(tile_id):
+    """Umgebungsvariablen, die dieses Programm nicht bekommen darf ("env_unset" an der Kachel oder im Katalog).
+    Anlass: QT_STYLE_OVERRIDE (dunkles Theme fuer Qt-Widget-Programme, siehe env.sh) waehlt in Qt 6 auch den Stil von
+    Qt Quick Controls (QGuiApplicationPrivate::styleOverride geht vor QT_QUICK_CONTROLS_STYLE). Ein QML-Programm, das
+    keinen eigenen Stil setzt, sucht dann ein QML-Modul "Adwaita-Dark", das es nicht gibt, und bricht ab – so Jellyfin
+    Desktop 2.0 ("module "Adwaita-Dark" is not installed"). Moonlight setzt seinen Stil selbst (Material), ist nicht
+    betroffen."""
+    t = find_tile(tile_id) or {}
+    if isinstance(t.get("env_unset"), list):
+        return [str(k) for k in t["env_unset"]]
+    try:
+        a = catalog_app(tile_id)
+    except (OSError, ValueError):
+        a = None
+    return [str(k) for k in (a or {}).get("env_unset", [])]
 
 
 def app_maximize(tile_id):

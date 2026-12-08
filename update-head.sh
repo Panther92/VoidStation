@@ -193,6 +193,12 @@ for t in [t for g in c["groups"] for t in g["tiles"]]:
         t["cmd"] = ["mgba-qt"]; t["sub"] = "mGBA"
     if t.get("id") == "files" and t.get("cmd") == ["pcmanfm", "~"]:
         t["cmd"] = ["pcmanfm", "~/share"]
+    # Jellyfin: Vollbild und Fernseh-Oberflaeche (Startoptionen von Jellyfin Desktop, gelten auch fuer den Vorgaenger)
+    if t.get("id") == "jellyfin" and t.get("cmd") == ("for b in jellyfin-desktop jellyfinmediaplayer jellyfin-media-player; "
+                                                      "do command -v $b >/dev/null && exec $b; done"):
+        t["cmd"] = ("for b in jellyfin-desktop jellyfinmediaplayer jellyfin-media-player; "
+                    "do command -v $b >/dev/null && exec $b --fullscreen --tv; done")
+        print("Kachel Jellyfin: startet jetzt im Vollbild mit Fernseh-Oberflaeche")
     # Terminal (und Terminal-Apps wie htop): Schrift und Farben kommen jetzt aus ~/.Xresources (folgen dem Theme);
     # die alten festen Vorgaben raus, eigene andere Werte bleiben
     if t.get("cmd") and t["cmd"][0] == "xterm":
