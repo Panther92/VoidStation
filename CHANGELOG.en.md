@@ -9,6 +9,8 @@ at the top; `vspub --release` or `vspub --hotfix` assigns the number when releas
 Older versions (up to 0.15.0) still use the old numbering.
 
 ## Testing – 2026-12-08
+- **Wired USB controllers after reboot and sleep/wake**: Wired controllers (such as XInput and third-party PC gamepads) now have USB autosuspend and remote wakeup disabled (keyboards, mice, and USB remotes still wake the system). Connected USB controllers are cleanly re-enumerated on boot and after resuming from standby, and both the home/player UI and the Guide/screenshot watcher automatically drop stale input descriptors and reattach after wake without unplugging and replugging the USB cable. Check state with `voidstation-gamepad status` or disable automatic resets with `sudo voidstation-gamepad off`
+
 - **Your own background picture for the home screen**: Settings → Appearance → Background shows the pictures (JPG, PNG, WebP) from the new `share/Wallpapers` folder of the share as previews; “Default” brings back the background of the color scheme. A veil in the background color of the color scheme lies over the picture – dark schemes darken it, the light one brightens it – so that text and tiles stay readable from the sofa. The choice is stored per profile; “High Contrast” deliberately shows no picture
 
 ## 2026.12.2 – 2026-12-08

@@ -8,6 +8,7 @@ Gemeinsame Teile der Qt-Programme (Startseite voidstation-home.py und Player voi
 """
 import base64
 import ctypes
+import errno
 import hashlib
 import json
 import os
@@ -269,6 +270,30 @@ def cjk_font(lang):
             QFont.insertSubstitution(fam, cjk)
 
 
+def _boottime_gap() -> float:
+    """Differenz zwischen CLOCK_BOOTTIME (zaehlt Standby mit) und CLOCK_MONOTONIC."""
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+    except (AttributeError, OSError):
+        return 0.0
+
+
+def _evdev_alive(path: str, dev: Any) -> bool:
+    """Prueft, ob ein geoeffnetes evdev-Geraet noch zu derselben Geraetedatei gehoert und reagiert."""
+    try:
+        fd = dev.fd
+        if fd < 0:
+            return False
+        st_fd = os.fstat(fd)
+        st_path = os.stat(path)
+        if st_fd.st_ino != st_path.st_ino or st_fd.st_rdev != st_path.st_rdev:
+            return False
+        dev.active_keys()
+        return True
+    except OSError:
+        return False
+
+
 class Gamepad:
     REPEAT = {"left", "right", "up", "down", "lb", "rb", "lt", "rt"}
     # Controller mit Kernel-Treiber (Xbox, PlayStation, Switch, 8BitDo, Steam …): einheitliche Tasten
@@ -335,6 +360,7 @@ class Gamepad:
         self.generic = set()       # einfache USB-Pads (Tasten ab BTN_TRIGGER, R3 = BTN_BASE6)
         self.styles = {}           # geraet -> Bauart (xbox/ps/nintendo)
         self.last_style = ""       # Bauart des zuletzt benutzten Controllers
+        self._grabbed = False      # aktuell exklusiv gegriffen (heisse Ecke / Tastatur)
         # Kein Takt im Leerlauf: Wer den Zustand liest, wird bei Aenderungen geweckt statt staendig nachzufragen.
         self.listeners = []        # Rueckrufe (aus dem Geraete-Thread) bei Tasten, neuen oder abgezogenen Controllern
         self.changed = threading.Event()   # gesetzt bei jeder Aenderung, auch an den Sticks (Controller-Maus)
@@ -347,7 +373,10 @@ class Gamepad:
 
     def grab(self, on):
         """Controller exklusiv nehmen (heisse Ecke offen): Das Spiel bekommt die Eingaben solange nicht."""
-        for dev, *_ in list(self.devs.values()):
+        with self.lock:
+            self._grabbed = bool(on)
+            devs = [dev for dev, *_ in self.devs.values()]
+        for dev in devs:
             try:
                 if on:
                     dev.grab()
@@ -431,10 +460,56 @@ class Gamepad:
         sel = selectors.DefaultSelector()
         known = self.devs
         last = 0.0
+        last_gap = _boottime_gap()
+        fast_until = 0.0
+        wake_seen: dict[str, float] = {}
         dev: Any                                       # evdev.InputDevice (auch key.fileobj unten)
+
+        def _drop(path: str) -> None:
+            with self.lock:
+                entry = known.pop(path, None)
+            if entry is not None:
+                old_dev = entry[0]
+                try:
+                    sel.unregister(old_dev)
+                except (KeyError, ValueError, OSError):
+                    pass
+                try:
+                    old_dev.close()
+                except OSError:
+                    pass
+            self.rx_dev.discard(path)
+            self.generic.discard(path)
+            for tk in [tk for tk in self.trig if tk[0] == path]:
+                self.trig.discard(tk)
+            with self.lock:
+                self.styles.pop(path, None)
+                for k in [k for k in self.state if k[0] == path]:
+                    del self.state[k]
+                for k in [k for k in self.raw if k[0] == path]:
+                    del self.raw[k]
+            self._notify()
+
         while True:
-            if time.monotonic() - last > 3:
-                last = time.monotonic()
+            now_mono = time.monotonic()
+            gap = _boottime_gap()
+            if gap - last_gap > 3.0:
+                log(f"Standby/Wake erkannt ({gap - last_gap:.1f} s) – Controller werden neu eingelesen")
+                for p, (d, *_) in list(known.items()):
+                    wake_seen[d.name] = now_mono + 12.0
+                    _drop(p)
+                last = 0.0
+                fast_until = now_mono + 12.0
+            last_gap = gap
+            interval = 1.0 if now_mono < fast_until else 3.0
+            if now_mono - last > interval:
+                last = now_mono
+                for p, (d, *_) in list(known.items()):
+                    if not _evdev_alive(p, d):
+                        log("Controller-Geraet getrennt oder ersetzt:", p)
+                        _drop(p)
+                for name in [n for n, exp in wake_seen.items() if exp <= now_mono]:
+                    del wake_seen[name]
                 for path in evdev.list_devices():
                     if path in known:
                         continue
@@ -449,7 +524,13 @@ class Gamepad:
                         if kmap is None or dev.name == PADMOUSE_NAME:
                             dev.close()
                             continue
-                        known[path] = (dev, axes, kmap)
+                        with self.lock:
+                            grabbed = self._grabbed
+                        if grabbed:
+                            try:
+                                dev.grab()
+                            except OSError:
+                                pass
                         if E.ABS_RX in axes:
                             self.rx_dev.add(path)
                         if kmap.get(296) == "select":
@@ -457,7 +538,9 @@ class Gamepad:
                         style = self.style_of(dev)
                         sel.register(dev, selectors.EVENT_READ)
                         with self.lock:
-                            self.names.append(dev.name)
+                            known[path] = (dev, axes, kmap)
+                            if wake_seen.pop(dev.name, 0.0) <= now_mono:
+                                self.names.append(dev.name)
                             self.styles[path] = style
                             if not self.last_style:
                                 self.last_style = style
@@ -480,16 +563,10 @@ class Gamepad:
                             self._raw(dev.path, "l3", ev.value != 0)
                         elif ev.type == E.EV_ABS:
                             self._abs(dev.path, ev.code, ev.value, axes.get(ev.code))
-                except OSError:
-                    sel.unregister(dev)
-                    known.pop(dev.path, None)
-                    with self.lock:
-                        self.styles.pop(dev.path, None)
-                        for k in [k for k in self.state if k[0] == dev.path]:
-                            del self.state[k]
-                        for k in [k for k in self.raw if k[0] == dev.path]:
-                            del self.raw[k]
-                    self._notify()
+                except OSError as e:
+                    if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINTR):
+                        continue
+                    _drop(dev.path)
 
     def _abs(self, dev, code, value, info):
         from evdev import ecodes as E

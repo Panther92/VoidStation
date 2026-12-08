@@ -9,6 +9,10 @@ ganz oben; die Nummer vergibt `vspub --release` bzw. `vspub --hotfix` beim Freig
 Ältere Versionen (bis 0.15.0) tragen noch Nummern nach dem alten Schema.
 
 ## Testing – 2026-12-08
+
+- **Kabelgebundene USB-Controller nach Neustart und Standby**: Kabelgebundene Controller (etwa XInput- und Drittanbieter-PC-Controller) bekommen jetzt kein USB-Stromsparen und kein Standby-Wecken mehr (Tastaturen, Mäuse und USB-Fernbedienungen wecken weiter). Beim Systemstart sowie nach dem Aufwachen aus dem Standby werden angeschlossene USB-Controller automatisch sauber neu eingebunden, und sowohl die Oberfläche als auch die Guide-/Screenshot-Überwachung erkennen getrennte oder neu angelegte Eingabegeräte nach dem Standby zuverlässig wieder – ohne das USB-Kabel ab- und wieder anzustecken. Mit `voidstation-gamepad status` lässt sich der Zustand prüfen, mit `sudo voidstation-gamepad off` bei Bedarf abschalten
+
+
 - **Eigenes Hintergrundbild für die Startseite**: Einstellungen → Design → Hintergrund zeigt die Bilder (JPG, PNG, WebP) aus dem neuen Ordner `share/Wallpapers` der Freigabe als Vorschau; „Standard“ ist wieder der Hintergrund des Farbschemas. Über dem Bild liegt ein Schleier in der Hintergrundfarbe des Farbschemas – dunkle Farbschemata dunkeln es ab, das helle hellt es auf –, damit Schrift und Kacheln vom Sofa aus lesbar bleiben. Die Wahl gilt je Profil; „Hoher Kontrast“ zeigt bewusst kein Bild
 
 ## 2026.12.2 – 2026-12-08

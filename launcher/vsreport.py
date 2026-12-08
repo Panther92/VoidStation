@@ -285,7 +285,12 @@ def usb() -> str:
 
 def inputs() -> str:
     names = re.findall(r'^N: Name="(.*)"', read("/proc/bus/input/devices"), flags=re.M)
-    return "\n".join(dict.fromkeys(names))
+    out = "\n".join(dict.fromkeys(names))
+    if os.access("/usr/local/sbin/voidstation-gamepad", os.X_OK):
+        gp = run(["/usr/local/sbin/voidstation-gamepad", "status"], timeout=4)
+        if gp:
+            out = (out + "\n\n" + gp).strip()
+    return out
 
 
 def packages() -> str:
@@ -403,6 +408,9 @@ def logs() -> list[tuple[str, str, int]]:
         end = "\n".join(full.splitlines()[-40:])
         out.append((xlog.name, "\n".join(ee) + ("\n…\n" if ee else "") + end, total))
     add(Path.home() / ".xsession-errors", 80, ".xsession-errors")
+    gplog = Path("/run/voidstation/gamepad.log")
+    if gplog.is_file() and os.access(gplog, os.R_OK):
+        add(gplog, 100, "gamepad.log")
     for name, txt in root_logs().items():
         out.append((name, txt, txt.count("\n") + 1))
     return out
