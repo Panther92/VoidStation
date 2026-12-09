@@ -152,6 +152,15 @@ if old in lines:
     print("Eingabeaufforderung: VoidStation-Vorgabe")
 PYEOF
 
+# Discord ab 1.0.173: "discord" ist jetzt ein Programm statt eines Skripts. Bestehende AppRun starteten es ueber sh
+# und brachen sofort ab ("Discord failed to open") – sh weglassen (Besitzrechte setzt Schritt 8 zurueck).
+DAR="$TV/apps/discord/AppRun"
+if [ -f "$DAR" ] && grep -qF 'exec sh "$HERE/discord"' "$DAR" \
+   && [ "$(head -c 4 "$TV/apps/discord/discord" 2>/dev/null)" = "$(printf '\177ELF')" ]; then
+  sed -i 's|exec sh "\$HERE/discord"|exec "$HERE/discord"|' "$DAR"
+  echo "Discord: Startskript an den neuen Discord-Starter angepasst"
+fi
+
 python3 - "$TV/tiles.json" <<'PYEOF'
 import json, sys
 p = sys.argv[1]

@@ -8,7 +8,8 @@ hotfixes to it `## 2026.11.1 – …`. New changes go first under `## Testing �
 at the top; `vspub --release` or `vspub --hotfix` assigns the number when releasing (see `RELEASING.md`).
 Older versions (up to 0.15.0) still use the old numbering.
 
-## Testing – 2026-12-08
+## Testing – 2026-12-09
+- Discord: did not start after installing it (“Discord failed to open”). Since version 1.0.173 (7 December), Discord ships a new launcher that downloads the actual app on first start – VoidStation still called it through `sh` like the old start script. New installations now start it directly; the update fixes existing ones
 - **Your own background picture for the home screen**: Settings → Appearance → Background shows the pictures (JPG, PNG, WebP) from the new `share/Wallpapers` folder of the share as previews; “Default” brings back the background of the color scheme. A veil in the background color of the color scheme lies over the picture – dark schemes darken it, the light one brightens it – so that text and tiles stay readable from the sofa. The choice is stored per profile; “High Contrast” deliberately shows no picture
 
 ## 2026.12.3 – 2026-12-08

@@ -6932,6 +6932,15 @@ def extract_app(path, fmt, work, strip=0):
     return root
 
 
+def _is_elf(path):
+    """True, wenn die Datei ein ELF-Programm ist (und kein Skript)."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
 def app_launcher(root, a):
     """Startskript AppRun fuer entpackte ZIP/Tarball/.deb-Programme: startet die Datei aus "run" (die erste, die es
     gibt) – fuer Chromium/Electron mit --no-sandbox nur dann, wenn der Kernel keine Benutzer-Namensraeume erlaubt
@@ -6948,7 +6957,10 @@ def app_launcher(root, a):
         if not lp.exists() and not lp.is_symlink():
             os.symlink(target, lp)
     sandbox = ('NS=\nunshare -Ur true 2>/dev/null || NS=--no-sandbox\n' if s.get("chromium") else "")
-    shell = "sh " if s.get("shell") else ""           # Startskript ohne #!-Zeile (Discord)
+    # Startskript ohne #!-Zeile (Discord bis 1.0.17x) ueber sh – seit 1.0.173 (07.12.2026) ist "discord" ein
+    # kleines Programm (Starter + updater_bootstrap, laedt die eigentliche App beim ersten Start nach); sh davor
+    # bricht sofort ab ("cannot execute binary file")
+    shell = "sh " if s.get("shell") and not _is_elf(root / exe) else ""
     script = ("#!/bin/sh\n# von VoidStation angelegt – startet " + a["name"] + "\n"
               'HERE=$(dirname "$(readlink -f "$0")")\n' + sandbox +
               f'exec {shell}"$HERE/{exe}"' + (" $NS" if sandbox else "") + ' "$@"\n')

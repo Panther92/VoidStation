@@ -8,7 +8,8 @@ Hotfixes dazu `## 2026.11.1 – …`. Neues kommt zuerst unter `## Testing – <
 ganz oben; die Nummer vergibt `vspub --release` bzw. `vspub --hotfix` beim Freigeben (siehe `RELEASING.md`).
 Ältere Versionen (bis 0.15.0) tragen noch Nummern nach dem alten Schema.
 
-## Testing – 2026-12-08
+## Testing – 2026-12-09
+- Discord: Startete nach der Installation nicht („Discord failed to open“). Discord liefert seit Version 1.0.173 (7. Dezember) einen neuen Starter aus, der die eigentliche App beim ersten Start nachlädt – VoidStation hat ihn noch wie das alte Startskript über `sh` aufgerufen. Neue Installationen starten ihn jetzt direkt, bestehende stellt das Update um
 - **Eigenes Hintergrundbild für die Startseite**: Einstellungen → Design → Hintergrund zeigt die Bilder (JPG, PNG, WebP) aus dem neuen Ordner `share/Wallpapers` der Freigabe als Vorschau; „Standard“ ist wieder der Hintergrund des Farbschemas. Über dem Bild liegt ein Schleier in der Hintergrundfarbe des Farbschemas – dunkle Farbschemata dunkeln es ab, das helle hellt es auf –, damit Schrift und Kacheln vom Sofa aus lesbar bleiben. Die Wahl gilt je Profil; „Hoher Kontrast“ zeigt bewusst kein Bild
 
 ## 2026.12.3 – 2026-12-08
