@@ -312,7 +312,11 @@
       "desc": "PlayStation 1. Sehr genau und schnell, braucht ein BIOS aus der eigenen Konsole im Ordner share/ROMs/psx/bios.",
       "source": {
         "type": "appimage",
-        "url": "https://github.com/stenzek/duckstation/releases/download/latest/DuckStation-x64.AppImage"
+        "url": "https://github.com/stenzek/duckstation/releases/download/latest/DuckStation-x64.AppImage",
+        "mount": true,
+        "keep_files": [
+          "gamedb.yaml"
+        ]
       },
       "cmd": [
         "~/.local/share/voidstation/apps/duckstation/AppRun"
