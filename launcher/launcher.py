@@ -7381,6 +7381,120 @@ def ssh_state():
     return Path("/var/service/sshd").exists()
 
 
+# ---------------------------------------------------------------------------
+#  Laufwerke (Einstellungen → Laufwerke): interne Datenpartitionen beim Start einhaengen
+#  Liste per lsblk (als Benutzer lesbar), Aendern ueber voidstation-pkg drives (schreibt /etc/fstab, s. dort).
+# ---------------------------------------------------------------------------
+DRIVE_FS = {"ntfs", "exfat", "vfat", "ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs"}
+DRIVE_SKIP_PARTTYPES = {"c12a7328-f81f-11d2-ba4b-00a0c93ec93b",   # EFI
+                        "e3c9e316-0b5c-4db8-817d-f92df00215ae",   # Microsoft reserviert
+                        "de94bba4-06d1-4d40-a16a-bfd50179d6ac",   # Windows-Wiederherstellung
+                        "21686148-6449-6e6f-744e-656564454649",   # BIOS-Boot
+                        "0xef", "0x27"}                           # MBR: EFI, Windows-Wiederherstellung
+DRIVE_MARK = "# voidstation-drive "
+DRIVE_ERRORS = {"dirty", "busy", "missing", "manual", "system", "fs", "mount", "live"}
+
+
+def drives_fstab(path="/etc/fstab"):
+    """Eintraege von VoidStation ({uuid: {"dir", "mode"}}) und von Hand eingetragene Quellen (UUID=…, /dev/…)."""
+    own: dict[str, dict[str, str]] = {}
+    manual: set[str] = set()
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return own, manual
+    i = 0
+    while i < len(lines):
+        ln = lines[i].strip()
+        if ln.startswith(DRIVE_MARK) and i + 1 < len(lines):
+            uuid = ln[len(DRIVE_MARK):].strip()
+            f = lines[i + 1].split()
+            if len(f) >= 4:
+                opts = f[3].split(",")
+                own[uuid] = {"dir": f[1], "mode": "rw" if "rw" in opts else "ro"}
+            i += 2
+            continue
+        if ln and not ln.startswith("#"):
+            src = ln.split()[0]
+            manual.add(src[5:] if src.upper().startswith("UUID=") else src)
+        i += 1
+    return own, manual
+
+
+def drives_info():
+    """Interne Datenpartitionen: keine USB-/Wechseldatentraeger, keine System-, EFI-, Swap- oder Kleinstpartitionen."""
+    if LIVE:
+        return {"live": True, "drives": []}
+    r = run(["lsblk", "-J", "-b", "-o", "NAME,PATH,UUID,FSTYPE,LABEL,SIZE,MOUNTPOINTS,TYPE,TRAN,RM,PARTTYPE,MODEL"], timeout=15)
+    if not r or r.returncode != 0:
+        return {"live": False, "drives": [], "error": "lsblk"}
+    try:
+        tree = json.loads(r.stdout).get("blockdevices") or []
+    except ValueError:
+        return {"live": False, "drives": [], "error": "lsblk"}
+    own, manual = drives_fstab()
+    out = []
+
+    def walk(dev, disk):
+        kids = dev.get("children") or []
+        typ = dev.get("type")
+        if typ == "disk":
+            disk = dev
+        if typ in ("part", "disk") and not (typ == "disk" and kids):
+            add(dev, disk)
+        if typ in ("disk", "part"):                       # keine Kinder von dm/crypt/raid
+            for k in kids:
+                walk(k, disk)
+
+    def add(dev, disk):
+        uuid, fs = dev.get("uuid"), (dev.get("fstype") or "").lower()
+        if not uuid or fs not in DRIVE_FS or not disk:
+            return
+        if (disk.get("tran") or "") == "usb" or disk.get("rm") in (True, "1", 1):
+            return
+        if (dev.get("parttype") or "").lower() in DRIVE_SKIP_PARTTYPES:
+            return
+        size = int(dev.get("size") or 0)
+        if size < 1 << 30:                                # Wiederherstellung, kleine Boot-Partitionen
+            return
+        mps = [m for m in (dev.get("mountpoints") or []) if m]
+        if any(not m.startswith(("/media/", "/run/media/", "/mnt/")) for m in mps):
+            return                                        # Systempartition, /boot, /home, Swap
+        info = {"uuid": uuid, "dev": dev.get("path"), "fs": fs, "label": dev.get("label") or "",
+                "model": (disk.get("model") or "").strip(), "size": size,
+                "mounted": mps[0] if mps else "", "auto": "", "dir": "",
+                "manual": uuid in manual or (dev.get("path") or "") in manual}
+        if uuid in own:
+            info["auto"], info["dir"] = own[uuid]["mode"], own[uuid]["dir"]
+        if mps:
+            try:
+                st = os.statvfs(mps[0])
+                info["free"] = st.f_bavail * st.f_frsize
+            except OSError:
+                pass
+        out.append(info)
+
+    for d in tree:
+        walk(d, None)
+    out.sort(key=lambda x: (x["model"], x["dev"] or ""))
+    return {"live": False, "drives": out}
+
+
+def drives_set(uuid, mode):
+    """mode: off | ro | rw. Fehler als drives.err.<code> (Texte in den Sprachdateien)."""
+    if not re.fullmatch(r"[A-Za-z0-9-]{2,64}", uuid or "") or mode not in ("off", "ro", "rw"):
+        raise ValueError("drives.err.mount")
+    args = ["remove", uuid] if mode == "off" else ["add", uuid, mode]
+    r = subprocess.run(["sudo", "-n", PKG_HELPER, "drives", *args], capture_output=True, text=True, timeout=120)
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != 0:
+        code = next((ln.split()[-1] for ln in out.splitlines() if ln.startswith("@vs err ")), "mount")
+        log("Laufwerk", uuid, mode, "fehlgeschlagen:", out.strip()[-300:])
+        raise ValueError("drives.err." + (code if code in DRIVE_ERRORS else "mount"))
+    log("Laufwerk", uuid, "beim Start:", mode)
+    return drives_info()
+
+
 def can_suspend():
     """Standby moeglich? Der Kernel muss "mem" oder "freeze" anbieten; im Live-System nie."""
     if LIVE:
@@ -16363,6 +16477,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, volume_get() or {})
         if path == "/api/settings":
             return self._json(200, settings_payload())
+        if path == "/api/drives":
+            return self._json(200, drives_info())
         if path == "/api/install/probe":
             if not LIVE:
                 return self._json(404, {"error": "nur im Live-System"})
@@ -16691,6 +16807,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(500, {"error": (r.stdout + r.stderr).strip()[-300:] or "fehlgeschlagen"})
                 log("Fernzugriff (SSH):", "an" if on else "aus")
                 return self._json(200, {"ssh": ssh_state()})
+            if parts == ["api", "drives", "set"]:          # Laufwerk beim Start einhaengen: off | ro | rw
+                if not self._check_action("settings_system"):
+                    return
+                b = self._body()
+                try:
+                    return self._json(200, drives_set(str(b.get("uuid", "")), str(b.get("mode", ""))))
+                except ValueError as e:
+                    return self._json(409, {"error": str(e)})
+                except (OSError, subprocess.SubprocessError) as e:
+                    return self._json(500, {"error": str(e)})
             if parts == ["api", "selfupdate", "channel"]:
                 if not self._check_action("apps_manage"):
                     return

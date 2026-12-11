@@ -426,6 +426,105 @@ kernel_purge() {
   done
 }
 
+# ---------------------------------------------------------------------
+#  Laufwerke beim Start einhaengen (Einstellungen → Laufwerke)
+# ---------------------------------------------------------------------
+# Eintrag in /etc/fstab per UUID mit nofail (fehlt die Platte, startet das System trotzdem), Ordner /media/<Name>.
+# Jeder Eintrag steht unter einer eigenen Markierungszeile "# voidstation-drive <UUID>" – nur diese Eintraege fasst
+# VoidStation an, von Hand eingetragene bleiben unberuehrt (die Oberflaeche zeigt sie dann als "von Hand").
+# Nur Datenpartitionen: nichts, was ausserhalb von /media, /run/media, /mnt eingehaengt ist (Systempartition,
+# /boot, /home), kein Swap, keine EFI-, MSR-, Windows-Wiederherstellungs- oder BIOS-Boot-Partition.
+# NTFS ueber den Kernel-Treiber ntfs3 (schnell, im Void-Kernel), ntfs-3g nur als Rueckfall. Steuerzeilen "@vs err <code>"
+# liest der Launcher (Texte drives.err.<code>).
+FSTAB="${VS_FSTAB:-/etc/fstab}"
+DRV_MARK="# voidstation-drive"
+drive_fstab_drop() {                         # eigenen Eintrag zur UUID entfernen (Markierung + folgende Zeile)
+  awk -v m="$DRV_MARK $1" 'skip { skip = 0; next } $0 == m { skip = 1; next } { print }' "$FSTAB" > "$FSTAB.vs-tmp" \
+    && cat "$FSTAB.vs-tmp" > "$FSTAB"     # cat statt mv: Rechte und Eigentuemer der fstab bleiben
+  rm -f "$FSTAB.vs-tmp"
+}
+drives_ctl() {
+  act="$1"; uuid="$2"; mode="${3:-ro}"
+  [ -e /etc/voidstation-live ] && { echo "@vs err live"; return 1; }
+  case "$act" in
+    add) case "$mode" in ro|rw) ;; *) echo "drives: add <uuid> ro|rw"; return 2 ;; esac ;;
+    remove) ;;
+    *) echo "drives: add <uuid> ro|rw | remove <uuid>"; return 2 ;;
+  esac
+  case "$uuid" in ''|*[!A-Za-z0-9-]*) echo "drives: UUID ungueltig"; return 2 ;; esac
+  [ -f "$FSTAB" ] || : > "$FSTAB"
+
+  # Bisherigen eigenen Eintrag aushaengen und entfernen (auch beim Wechsel nur lesen <-> lesen und schreiben)
+  old="$(awk -v m="$DRV_MARK $uuid" '$0 == m { getline; print $2; exit }' "$FSTAB")"
+  if [ -n "$old" ]; then
+    if mountpoint -q "$old" 2>/dev/null; then
+      sync
+      umount "$old" 2>/dev/null || { echo "@vs err busy"; return 1; }
+    fi
+    drive_fstab_drop "$uuid"
+    case "$old" in /media/?*) rmdir "$old" 2>/dev/null || true ;; esac
+  fi
+  [ "$act" = remove ] && { echo "Laufwerk $uuid: nicht mehr beim Start"; return 0; }
+
+  dev="$(blkid -U "$uuid" 2>/dev/null)"
+  [ -n "$dev" ] && [ -b "$dev" ] || { echo "@vs err missing"; return 1; }
+  if grep -Eq "^[[:space:]]*(UUID=$uuid|$dev)[[:space:]]" "$FSTAB"; then
+    echo "@vs err manual"; return 1                 # von Hand in der fstab – nicht anfassen
+  fi
+  case "$(lsblk -dno PARTTYPE "$dev" 2>/dev/null | tr 'A-F' 'a-f')" in
+    c12a7328-f81f-11d2-ba4b-00a0c93ec93b|e3c9e316-0b5c-4db8-817d-f92df00215ae|de94bba4-06d1-4d40-a16a-bfd50179d6ac|21686148-6449-6e6f-744e-656564454649)
+      echo "@vs err system"; return 1 ;;              # EFI, MSR, Windows-Wiederherstellung, BIOS-Boot
+  esac
+  mps="$(findmnt -rn -S "$dev" -o TARGET 2>/dev/null)"   # -r: Leerzeichen als \x20, eine Zeile je Ort
+  for mp in $mps; do
+    case "$mp" in /media/*|/run/media/*|/mnt/*) ;; *) echo "@vs err system"; return 1 ;; esac
+  done
+  if [ -n "$mps" ]; then                       # z. B. im Dateimanager eingehaengt: erst dort aushaengen
+    sync
+    umount -A "$dev" 2>/dev/null || { echo "@vs err busy"; return 1; }
+  fi
+  fs="$(blkid -o value -s TYPE "$dev" 2>/dev/null)"
+  uid="${SUDO_UID:-1000}"; gid="${SUDO_GID:-1000}"
+  case "$uid$gid" in *[!0-9]*) uid=1000; gid=1000 ;; esac
+  case "$fs" in
+    ntfs)
+      if modprobe -q ntfs3 2>/dev/null || grep -qw ntfs3 /proc/filesystems; then
+        type=ntfs3; opts="$mode,nofail,uid=$uid,gid=$gid,umask=022"
+        [ "$mode" = rw ] && opts="$opts,windows_names"      # keine Namen anlegen, die Windows nicht lesen kann
+      elif command -v ntfs-3g >/dev/null 2>&1; then
+        type=ntfs-3g; opts="$mode,nofail,uid=$uid,gid=$gid,umask=022"
+      else
+        echo "@vs err fs"; return 1
+      fi ;;
+    exfat) type=exfat; opts="$mode,nofail,uid=$uid,gid=$gid,umask=022" ;;
+    vfat)  type=vfat;  opts="$mode,nofail,uid=$uid,gid=$gid,umask=022,utf8" ;;
+    ext2|ext3|ext4|btrfs|xfs|f2fs) type="$fs"; opts="$mode,nofail,noatime" ;;
+    *) echo "@vs err fs"; return 1 ;;
+  esac
+
+  # Ordnername aus der Bezeichnung (nur A-Z a-z 0-9 . _ -, sonst Unterstrich), frei waehlen falls schon belegt
+  base="$(blkid -o value -s LABEL "$dev" 2>/dev/null | head -n1 | tr -c 'A-Za-z0-9._-' '_' | sed 's/__*/_/g; s/^[._]*//; s/_*$//' | cut -c1-32)"
+  [ -n "$base" ] || base="Laufwerk-$(printf '%s' "$uuid" | cut -c1-4)"
+  dir="/media/$base"; n=2
+  while [ -e "$dir" ] && { mountpoint -q "$dir" || [ -n "$(ls -A "$dir" 2>/dev/null)" ] || grep -q "[[:space:]]${dir}[[:space:]]" "$FSTAB"; }; do
+    dir="/media/$base-$n"; n=$((n + 1))
+  done
+  mkdir -p "$dir"
+  [ -s "$FSTAB" ] && [ -n "$(tail -c1 "$FSTAB")" ] && echo >> "$FSTAB"
+  printf '%s %s\nUUID=%s  %s  %s  %s  0 0\n' "$DRV_MARK" "$uuid" "$uuid" "$dir" "$type" "$opts" >> "$FSTAB"
+  if ! out="$(mount -T "$FSTAB" "$dir" 2>&1)"; then
+    msg="$out $(dmesg 2>/dev/null | tail -n 8)"
+    drive_fstab_drop "$uuid"; rmdir "$dir" 2>/dev/null || true
+    printf '%s\n' "$out"
+    case "$msg" in
+      *dirty*|*hibernat*|*"log file"*|*chkdsk*|*"unclean"*) echo "@vs err dirty" ;;   # Windows-Schnellstart / Ruhezustand
+      *) echo "@vs err mount" ;;
+    esac
+    return 1
+  fi
+  echo "Laufwerk $uuid: $dir ($mode, beim Start)"
+}
+
 main() {
   cmd="$1"; [ $# -gt 0 ] && shift
   case "$cmd" in
@@ -511,6 +610,9 @@ main() {
     ssh)                                    # Fernzugriff: on | off | status
       ssh_ctl "$1"
       ;;
+    drives)                                 # Laufwerke beim Start: add <uuid> ro|rw | remove <uuid>
+      drives_ctl "$1" "$2" "$3"
+      ;;
     bluetooth)                              # Bluetooth-Dienst: on | off | status
       bluetooth_ctl "$1"
       ;;
@@ -585,7 +687,7 @@ main() {
       esac
       ;;
     *)
-      echo "Benutzung: voidstation-pkg install|remove|markauto <paket>... | sync | update | check [--nosync] | mirror status|auto | selfupdate [--markers] | gpu32 [--nosync] | kernelpurge | syslog | perf on|off|status | mullvad install|update|remove|status|latest|restart | channel stable|main|auto | repo ensure|status | xserver ensure|repair|status | ssh on|off|status | bluetooth on|off|status | suspend | gamepad-reset [boot|resume|manual]"
+      echo "Benutzung: voidstation-pkg install|remove|markauto <paket>... | sync | update | check [--nosync] | mirror status|auto | selfupdate [--markers] | gpu32 [--nosync] | kernelpurge | syslog | perf on|off|status | mullvad install|update|remove|status|latest|restart | channel stable|main|auto | repo ensure|status | xserver ensure|repair|status | ssh on|off|status | drives add <uuid> ro|rw|remove <uuid> | bluetooth on|off|status | suspend | gamepad-reset [boot|resume|manual]"
       return 2
       ;;
   esac

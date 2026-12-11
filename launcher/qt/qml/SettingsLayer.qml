@@ -16,6 +16,8 @@ Layer {
     property var btRename: null                 // Geraet, das gerade umbenannt wird (Eingabefeld statt Liste)
     readonly property real btW: Ui.screenW * 0.7  // Bluetooth-Seite hat nur eine Spalte: Geraeteliste darf breiter sein
     property var vsState: null
+    property var drives: null                   // Laufwerke: /api/drives ({live, drives: [...]})
+    property string driveBusy: ""               // UUID, die gerade umgestellt wird
     property var wifiList: null
     property var wifiPick: null
     property var acctList: []
@@ -38,6 +40,7 @@ Layer {
         { id: "net", icon: "wifi", color: "#2b5a45", title: "settings.network" },
         { id: "bt", icon: "bluetooth", color: "#24477a", title: "bt.title" },
         { id: "share", icon: "folder", color: "#284843", title: "settings.share" },
+        { id: "drives", icon: "sata", color: "#4a4630", title: "drives.title" },
         { id: "updates", icon: "update", color: "#6e2b3c", title: "settings.catUpdates" },
         { id: "system", icon: "power", color: "#3a3f46", title: "settings.system" }]
     readonly property bool isChildAccount: !(sett && sett.live) && !!(acctSession ? acctSession.role === "child" && !acctSession.is_guest : (app.session && app.session.role === "child" && !app.session.is_guest))
@@ -45,6 +48,7 @@ Layer {
     readonly property var cats: catDefs.filter(function (c) {
         if (c.id === "share") return !!(sett && sett.share) && !isRestrictedAccount
         if (c.id === "accounts") return !(sett && sett.live)
+        if (c.id === "drives") return !!sett && !sett.live && !isRestrictedAccount
         if (isRestrictedAccount && ["accounts", "lang", "display", "design", "audio"].indexOf(c.id) < 0) return false
         return true
     })
@@ -54,7 +58,7 @@ Layer {
     readonly property var fit: Ui.fitRows(stage.height - 12 * Ui.f - Ui.u * 0.03 - (12 * Ui.f + 0.03 * Ui.u), Ui.u * 0.74, Ui.gap, 3)
     readonly property string ip: sett && sett.net && sett.net.addresses.length ? sett.net.addresses[0].ip : ""
 
-    onOpened: { cat = ""; wifiPick = null; btRename = null; load(); refreshVs(false); loadAccounts() }
+    onOpened: { cat = ""; wifiPick = null; btRename = null; load(); refreshVs(false); loadAccounts(); loadDrives() }
     function firstFocus() { return Nav.collect(trk)[0] || null }
     function load() {
         Api.get("/api/settings", function (j) {
@@ -97,6 +101,7 @@ Layer {
         wifiPick = null
         btRename = null
         if (id === "accounts") loadAccounts()
+        if (id === "drives") loadDrives()
         trk.reset()
         wantFocus = id ? (id === "updates" ? "selfupd" : "") : "cat" + prev
         Qt.callLater(settle)
@@ -133,6 +138,11 @@ Layer {
             if (!bt.service || !bt.powered) return Ui.t("common.off")
             var c = (bt.devices || []).filter(function (x) { return x.connected }).map(function (x) { return x.name || x.mac })
             return c.length ? c.join(", ") : Ui.t("common.on")
+        case "drives":
+            if (!drives) return ""
+            var dl = drives.drives || []
+            var da = dl.filter(function (x) { return !!x.auto }).length
+            return da ? Ui.t("drives.subAuto", { n: Ui.num(da) }) : dl.length ? Ui.t("drives.subFound", { n: Ui.num(dl.length) }) : Ui.t("drives.none")
         case "share": return sett.share.samba ? "\\\\" + sett.net.hostname + "\\share" : Ui.t("common.off")
         case "updates":
             if (sett.live) return Ui.t("settings.liveShort")
@@ -542,6 +552,37 @@ Layer {
             }
             if (Date.now() - btPairPoll.t0 > 150000) btPairPoll.stop()   // sonst beendet btCall die Abfrage
         }, function () { btPairPoll.stop() })
+    }
+    // ---- Laufwerke: interne Datenpartitionen beim Start einhaengen (voidstation-pkg drives, Eintrag in /etc/fstab)
+    function loadDrives() {
+        Api.get("/api/drives", function (j) { update(function () { drives = j }) }, function () { update(function () { drives = { drives: [] } }) })
+    }
+    function driveSize(b) {
+        var gb = b / 1e9
+        return gb >= 1000 ? Ui.num(Math.round(gb / 100) / 10, 1) + " TB" : Ui.num(Math.round(gb)) + " GB"
+    }
+    function driveLine(d) {
+        var name = d.label || d.model || d.dev
+        var p = [name, driveSize(d.size), d.fs === "vfat" ? "FAT32" : d.fs.toUpperCase()]
+        if (d.mounted) p.push(Ui.t("drives.mountedAt", { path: d.mounted }))
+        return p.join(" \u00b7 ")
+    }
+    function driveSet(d, mode) {
+        if (driveBusy || (d.auto || "off") === mode) return
+        driveBusy = d.uuid
+        app.toast(Ui.t(mode === "off" ? "drives.removing" : "drives.mounting", { name: d.label || d.model || d.dev }))
+        Api.post("/api/drives/set", { uuid: d.uuid, mode: mode }, function (j) {
+            driveBusy = ""
+            update(function () { drives = j })
+            if (mode !== "off") {
+                var n = (j.drives || []).filter(function (x) { return x.uuid === d.uuid })[0]
+                app.toast(Ui.t("drives.mounted", { path: n && n.dir ? n.dir : "/media" }))
+            } else app.toast(Ui.t("drives.removed"))
+        }, function (e) {
+            driveBusy = ""
+            loadDrives()
+            app.toast(e.indexOf("drives.err.") === 0 ? Ui.t(e) : Ui.t("common.failedMsg", { msg: e }), true)
+        })
     }
     function setPadMouse(on) {
         if (!!sett.padmouse === on) return
@@ -1301,6 +1342,27 @@ Layer {
                       (s.ip ? "<br>" + Ui.esc(Ui.t("settings.shareOr")) + " <b>\\\\" + Ui.esc(s.ip) + "\\share</b>" : "") +
                       "<br>" + Ui.t("settings.shareLogin", { user: "<b>" + Ui.esc(s.sett.share.user || "") + "</b>" })
                     : Ui.esc(Ui.t("settings.shareOff"))
+            }
+        }
+        // Laufwerke: je interne Datenpartition Aus | Nur lesen | Lesen und schreiben (beim Start einhaengen)
+        SetGroup {
+            visible: s.cat === "drives"; availH: s.colH; title: Ui.t("drives.atStart")
+            Info { visible: !s.drives; html: Ui.esc(Ui.t("drives.loading")) }
+            Info { visible: !!s.drives && !(s.drives.drives || []).length; html: Ui.esc(Ui.t("drives.none")) }
+            Repeater {
+                model: s.drives ? (s.drives.drives || []) : []
+                SetRow {
+                    property var drv: modelData
+                    property int idx: index
+                    label: s.driveLine(modelData)
+                    Repeater {
+                        model: drv.manual ? [] : ["off", "ro", "rw"]
+                        Pill { property string key: "drv" + idx + modelData; text: Ui.t("drives.mode." + modelData)
+                               on: (drv.auto || "off") === modelData; sound: "toggle"
+                               onTriggered: s.driveSet(drv, modelData) }
+                    }
+                    Txt { visible: !!drv.manual; text: Ui.t("drives.manual"); color: Ui.c.textFaint; font.pixelSize: 15 * Ui.f }
+                }
             }
         }
         // Bluetooth
