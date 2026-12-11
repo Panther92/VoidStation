@@ -8,6 +8,11 @@ hotfixes to it `## 2026.11.1 – …`. New changes go first under `## Testing �
 at the top; `vspub --release` or `vspub --hotfix` assigns the number when releasing (see `RELEASING.md`).
 Older versions (up to 0.15.0) still use the old numbering.
 
+## 2026.12.4 – 2026-12-11
+- **Wired USB controllers after reboot and sleep/wake**: Wired controllers (such as XInput and third-party PC gamepads) now have USB autosuspend and remote wakeup disabled (keyboards, mice, and USB remotes still wake the system). Connected USB controllers are cleanly re-enumerated on boot and after resuming from standby, and both the home/player UI and the Guide/screenshot watcher automatically drop stale input descriptors and reattach after wake without unplugging and replugging the USB cable. Check state with `voidstation-gamepad status` or disable automatic resets with `sudo voidstation-gamepad off`
+- Discord: did not start after installing it (“Discord failed to open”). Since version 1.0.173 (7 December), Discord ships a new launcher that downloads the actual app on first start – VoidStation still called it through `sh` like the old start script. New installations now start it directly; the update fixes existing ones
+- DuckStation: After downloading it from the AppCenter it no longer started and only showed an empty “Process Startup Failed” box (issue #28). Newer DuckStation versions only run as a mounted AppImage, not extracted – VoidStation now keeps the AppImage and starts it the way the developer intends. If you already have DuckStation, the next update downloads it again (it shows up in the list); settings, save states and memory cards stay where they are
+
 ## 2026.12.3 – 2026-12-08
 - **Wired USB controllers after reboot and sleep/wake**: Wired controllers (such as XInput and third-party PC gamepads) now have USB autosuspend and remote wakeup disabled (keyboards, mice, and USB remotes still wake the system). Connected USB controllers are cleanly re-enumerated on boot and after resuming from standby, and both the home/player UI and the Guide/screenshot watcher automatically drop stale input descriptors and reattach after wake without unplugging and replugging the USB cable. Check state with `voidstation-gamepad status` or disable automatic resets with `sudo voidstation-gamepad off`
 

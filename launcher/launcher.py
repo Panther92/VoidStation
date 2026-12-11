@@ -6261,6 +6261,8 @@ class Jobs:
             root = extract_app(dl, fmt, work, int(s.get("strip", 0)))
             if fmt != "appimage":
                 app_launcher(root, a)
+            elif s.get("mount"):                       # DuckStation: laeuft nur eingehaengt (FUSE), s. appimage_mounted
+                root = appimage_mounted(dl, root, work, a)
         except Exception as e:  # noqa: BLE001
             self._log(f"Entpacken fehlgeschlagen: {e}")
             shutil.rmtree(work, ignore_errors=True)
@@ -6885,6 +6887,51 @@ def extract_app(path, fmt, work, strip=0):
     return root
 
 
+def _is_elf(path):
+    """True, wenn die Datei ein ELF-Programm ist (und kein Skript)."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+MOUNTED_IMAGE = "app.AppImage"                         # Dateiname des behaltenen AppImages unter apps/<id>
+_MOUNTED_RUN = """#!/bin/sh
+# Von VoidStation angelegt: startet das AppImage wie vorgesehen (eingehaengt ueber FUSE, nicht entpackt)
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/{img}" "$@"
+"""
+
+
+def appimage_mounted(dl, extracted, work, a):
+    """AppImage behalten statt entpackt zu starten (Katalog: "mount": true). DuckStation verweigert seit Ende 2026 den
+    Start, wenn es nicht vom eingehaengten AppImage laeuft (core.cpp Core::ProcessStartup: $APPIMAGE muss gesetzt sein,
+    der Programmordner auf einem FUSE-Dateisystem liegen) und zeigt dann nur ein leeres "Process Startup Failed".
+    Aufbau von apps/<id>: app.AppImage, AppRun (Startskript, alle Pfade bleiben gleich) und aus dem Entpackten nur die
+    Dateien aus "keep_files" unter resources/ (DuckStation: gamedb.yaml fuer die Spielprofile, nur gelesen).
+    FUSE: fuse3 (fusermount3 mit setuid) ist auf jedem VoidStation-System installiert."""
+    root = work / "mounted"
+    root.mkdir()
+    for name in a["source"].get("keep_files", []):
+        src = next((p for p in sorted(extracted.rglob(name)) if p.is_file()), None)
+        if src:
+            (root / "resources").mkdir(exist_ok=True)
+            shutil.copy2(src, root / "resources" / name)
+    img = root / MOUNTED_IMAGE
+    shutil.move(str(dl), str(img))
+    img.chmod(0o755)
+    run_file = root / "AppRun"
+    run_file.write_text(_MOUNTED_RUN.format(img=MOUNTED_IMAGE))
+    run_file.chmod(0o755)
+    return root
+
+
+def appimage_needs_mount(a):
+    """Noch die entpackte Fassung, obwohl das Programm eingehaengt laufen muss (bis Dezember 2026 installiert)?"""
+    return bool(a["source"].get("mount")) and not (APPDIR / a["id"] / MOUNTED_IMAGE).is_file()
+
+
 def app_launcher(root, a):
     """Startskript AppRun fuer entpackte ZIP/Tarball/.deb-Programme: startet die Datei aus "run" (die erste, die es
     gibt) – fuer Chromium/Electron mit --no-sandbox nur dann, wenn der Kernel keine Benutzer-Namensraeume erlaubt
@@ -6901,7 +6948,10 @@ def app_launcher(root, a):
         if not lp.exists() and not lp.is_symlink():
             os.symlink(target, lp)
     sandbox = ('NS=\nunshare -Ur true 2>/dev/null || NS=--no-sandbox\n' if s.get("chromium") else "")
-    shell = "sh " if s.get("shell") else ""           # Startskript ohne #!-Zeile (Discord)
+    # Startskript ohne #!-Zeile (Discord bis 1.0.17x) ueber sh – seit 1.0.173 (07.12.2026) ist "discord" ein
+    # kleines Programm (Starter + updater_bootstrap, laedt die eigentliche App beim ersten Start nach); sh davor
+    # bricht sofort ab ("cannot execute binary file")
+    shell = "sh " if s.get("shell") and not _is_elf(root / exe) else ""
     script = ("#!/bin/sh\n# von VoidStation angelegt – startet " + a["name"] + "\n"
               'HERE=$(dirname "$(readlink -f "$0")")\n' + sandbox +
               f'exec {shell}"$HERE/{exe}"' + (" $NS" if sandbox else "") + ' "$@"\n')
@@ -6966,7 +7016,11 @@ def _sys_check(sync, logf=None):
             if a["source"]["type"] != "appimage":
                 continue
             if (APPDIR / a["id"] / "AppRun").exists():
-                if appimage_outdated(a):
+                if appimage_needs_mount(a):            # DuckStation entpackt startet nicht mehr: neu laden
+                    res["appimage"].append(a["id"])
+                    if logf:
+                        logf(f"{a['name']}: Wechsel auf das eingehängte AppImage steht an")
+                elif appimage_outdated(a):
                     res["appimage"].append(a["id"])
             elif legacy_flatpak(a):                    # noch das Flatpak: Wechsel auf die entpackte Fassung beim Update
                 res["appimage"].append(a["id"])
