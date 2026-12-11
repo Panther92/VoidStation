@@ -46,6 +46,30 @@ def bt_devices():
     return out
 
 
+# Einstellungen → Laufwerke: zwei interne Datenlaufwerke, eines von Hand in /etc/fstab
+DRIVES: list[dict[str, Any]] = [
+    {"uuid": "E2B4C9D1", "dev": "/dev/sdb1", "fs": "ntfs", "label": "Filme", "model": "WDC WD10EZEX", "size": 1000204886016,
+     "mounted": "", "auto": "", "dir": "", "manual": False},
+    {"uuid": "5f1c-aa", "dev": "/dev/nvme0n1p3", "fs": "ext4", "label": "Spiele", "model": "Samsung 970", "size": 256060514304,
+     "mounted": "/media/Spiele", "auto": "rw", "dir": "/media/Spiele", "manual": False},
+    {"uuid": "MANUAL1", "dev": "/dev/sdc1", "fs": "exfat", "label": "", "model": "ST2000", "size": 2000398934016,
+     "mounted": "/mnt/data", "auto": "", "dir": "", "manual": True}]
+
+
+def drives_set(uuid, mode):
+    d = next((x for x in DRIVES if x["uuid"] == uuid), None)
+    if not d or d["manual"]:
+        return 409, {"error": "drives.err.manual"}
+    if mode == "rw" and d["fs"] == "ntfs":           # so sieht die Meldung bei Windows-Schnellstart aus
+        return 409, {"error": "drives.err.dirty"}
+    if mode == "off":
+        d.update(auto="", dir="", mounted="")
+    else:
+        path = "/media/" + (d["label"] or "Laufwerk-" + uuid[:4])
+        d.update(auto=mode, dir=path, mounted=path)
+    return 200, {"live": False, "drives": DRIVES}
+
+
 def bt_status():
     return {"available": True, "service": True, "powered": STATE["bt_powered"], "scanning": False,
             "pairing": BT["pairing"], "prompt": BT["prompt"], "blocked": False, "devices": bt_devices()}
@@ -864,6 +888,7 @@ class H(S.H):
             "/api/volume": lambda: st["volume"],
             "/api/nowplaying": lambda: NOWP,
             "/api/settings": settings,
+            "/api/drives": lambda: {"live": False, "drives": DRIVES},
             "/api/radio/favs": lambda: st["favs"],
             "/api/radio/search": lambda: STATIONS,
             "/api/radio/popular": lambda: {"country": region_of(S.SETTINGS.get("lang") or "de"),
@@ -991,6 +1016,9 @@ class H(S.H):
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}") if n else {}
         st = STATE
+        if p == "/api/drives/set":
+            code, res = drives_set(str(body.get("uuid", "")), str(body.get("mode", "")))
+            return self.j_status(code, res)
         if p == "/api/session/switch":
             aid = str(body.get("account_id") or body.get("id") or "").strip()
             acc = _acc_find(aid)
