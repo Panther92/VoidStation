@@ -121,6 +121,16 @@ Settings → Network shows your active connections; ✓ marks the one currently 
 
 Every VoidStation has a Windows share. On your PC, type `\\<hostname>\share` into Explorer (e.g. `\\livingroom\share`) and log in with the user name and password from the installation. Movies, music, pictures and games go in there: videos into `share/Videos` and music into `share/Musik` (both show up in the *Videos & Music* tile), games into `share/ROMs/<system>`.
 
+## More drives {#drives}
+
+Second hard drives or SSDs inside the device – say, with movies from your Windows days – are set up under *Settings → Drives*. Each drive offers **Off**, **Read only** or **Read and write**; VoidStation mounts it right away and after every restart at `/media/<name>`. *Videos & Music* then shows it by name next to Videos and Music, and Kodi and the file manager find it there too.
+
+- **Read only** is the safe choice for pure media drives: nothing on the disk changes.
+- **Windows drives (NTFS):** If Windows did not release the drive cleanly – usually because of *Fast Startup* or hibernation – only *Read only* works. To write to it, turn off Fast Startup in Windows under *Power Options → Choose what the power buttons do* and shut Windows down properly once.
+- If a drive is missing at startup (removed, broken), VoidStation still starts normally.
+- Only internal data drives are listed: no system partitions, no EFI or recovery partitions, no USB sticks. Anything you already put into `/etc/fstab` yourself stays as it is – those drives show up as "set up by hand" and are left alone.
+- In the file manager you can also mount a drive just for now (click it in the side pane); that lasts until the next restart.
+
 ## Games and emulators {#games}
 
 Emulators are in the AppCenter under *Emulators*. ROMs go into the shared folder under `share/ROMs/<system>`, for example `gba`, `gbc`, `snes`, `nes`, `psx`, `psp`, `nds`, `gamecube` or `dreamcast`. The emulator tile then shows a game list; without games, the emulator starts directly. The mGBA tile lists Game Boy Color games (`gbc`) together with `gba`; DOSBox Staging starts ready to go with `share/ROMs/dos` as drive C.

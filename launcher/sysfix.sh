@@ -25,6 +25,9 @@
 #  10. Abstimmung unter der Haube (voidstation-tune): Echtzeit-Prioritaet fuer den Ton, Speicherschutz (earlyoom),
 #      Kernel voll unterbrechbar, SSD woechentlich aufraeumen, CPU-Takt beim Spielen. Dazu zram von selbst bei
 #      weniger als 8 GB RAM (voidstation-zram, beim Start).
+#  11. Laufwerke: Der Dateimanager (PCManFM -> gvfs -> udisks2) darf interne Platten ohne Passwortabfrage einhaengen.
+#      Ohne Regel verlangt polkit dafuer eine Admin-Bestaetigung, und weil die Sitzung keinen polkit-Agenten hat,
+#      kam nur "Not authorized to perform operation" (GitHub-Discussion #22). Gilt nur fuer die Gruppe wheel.
 # =====================================================================
 CHROOT="${VOIDSTATION_CHROOT:-0}"
 VSDIR="$(cd "$(dirname "$0")" && pwd)"
@@ -350,6 +353,31 @@ EOF
   chmod 644 /etc/nanorc
 fi
 say "Terminal: Vervollstaendigung, Verlauf, Eingabeaufforderung, fastfetch-Logo, nano mit Farben"
+
+# ---------------------------------------------------------------------
+# 11. Laufwerke: Einhaengen/Aushaengen/Auswerfen ueber udisks2 fuer die Gruppe wheel ohne Passwortabfrage. Mehr nicht –
+#     Formatieren, Partitionieren usw. bleiben bei der polkit-Vorgabe (Admin). Beim Start einhaengen: voidstation-pkg drives.
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/50-voidstation-udisks.rules <<'EOF'
+// VoidStation (sysfix.sh): Laufwerke im Dateimanager einhaengen, ohne nach dem Passwort zu fragen.
+// Die Sitzung hat keinen polkit-Agenten – ohne diese Regel scheitern interne Platten an "Not authorized".
+polkit.addRule(function (action, subject) {
+    var allowed = [
+        "org.freedesktop.udisks2.filesystem-mount",
+        "org.freedesktop.udisks2.filesystem-mount-system",
+        "org.freedesktop.udisks2.filesystem-mount-other-seat",
+        "org.freedesktop.udisks2.filesystem-unmount-others",
+        "org.freedesktop.udisks2.eject-media",
+        "org.freedesktop.udisks2.eject-media-system",
+        "org.freedesktop.udisks2.eject-media-other-seat"
+    ];
+    if (allowed.indexOf(action.id) >= 0 && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+chmod 644 /etc/polkit-1/rules.d/50-voidstation-udisks.rules
+say "Laufwerke: Einhaengen im Dateimanager ohne Passwortabfrage (polkit, Gruppe wheel)"
 
 # ---------------------------------------------------------------------
 # 10. Abstimmung unter der Haube: alles Weitere steht in voidstation-tune (dort auch, wie man Teile abschaltet).

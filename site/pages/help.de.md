@@ -121,6 +121,16 @@ Einstellungen → Netzwerk zeigt, welche Verbindungen stehen; ✓ markiert die, 
 
 Jede VoidStation hat eine Windows-Freigabe. Am PC im Explorer `\\<rechnername>\share` eingeben (z. B. `\\wohnzimmer\share`) und mit Benutzername und Passwort aus der Installation anmelden. Dort hinein gehören Filme, Musik, Bilder und Spiele: Videos nach `share/Videos` und Musik nach `share/Musik` (beides zeigt die Kachel *Videos & Musik*), Spiele nach `share/ROMs/<System>`.
 
+## Weitere Laufwerke {#laufwerke}
+
+Zweite Festplatten oder SSDs im Gerät – etwa mit Filmen aus Windows-Zeiten – bindet *Einstellungen → Laufwerke* ein. Je Laufwerk gibt es **Aus**, **Nur lesen** oder **Lesen und schreiben**; VoidStation hängt es sofort und nach jedem Neustart unter `/media/<Name>` ein. *Videos & Musik* zeigt es dann mit seinem Namen neben Videos und Musik, Kodi und der Dateimanager finden es dort ebenfalls.
+
+- **Nur lesen** ist die sichere Wahl für reine Medien-Laufwerke: Auf der Platte ändert sich nichts.
+- **Windows-Laufwerke (NTFS):** Hat Windows das Laufwerk nicht sauber freigegeben – meist wegen des *Schnellstarts* oder des Ruhezustands –, geht nur *Nur lesen*. Zum Schreiben in Windows unter *Energieoptionen → Auswählen, was beim Drücken des Netzschalters geschehen soll* den Schnellstart abschalten und Windows einmal richtig herunterfahren.
+- Fehlt ein Laufwerk beim Start (ausgebaut, defekt), startet VoidStation trotzdem normal.
+- Angezeigt werden nur interne Datenlaufwerke: keine Systempartitionen, keine EFI- oder Wiederherstellungspartitionen, keine USB-Sticks. Wer in `/etc/fstab` schon selbst etwas eingetragen hat, behält das – solche Laufwerke stehen als „von Hand“ in der Liste und bleiben unangetastet.
+- Im Dateimanager lassen sich Laufwerke auch nur für den Moment einhängen (Klick in der Seitenleiste); das hält bis zum Neustart.
+
 ## Spiele und Emulatoren {#spiele}
 
 Emulatoren gibt es im AppCenter unter *Emulatoren*. ROMs kommen in die Freigabe unter `share/ROMs/<System>`, zum Beispiel `gba`, `gbc`, `snes`, `nes`, `psx`, `psp`, `nds`, `gamecube` oder `dreamcast`. Die Emulator-Kachel zeigt dann eine Spieleliste; ohne Spiele startet der Emulator direkt. Game-Boy-Color-Spiele (`gbc`) zeigt die mGBA-Kachel zusammen mit `gba`; DOSBox Staging startet fertig eingerichtet mit `share/ROMs/dos` als Laufwerk C.
