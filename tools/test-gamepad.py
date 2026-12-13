@@ -427,6 +427,9 @@ class TestEvdevHelpers(unittest.TestCase):
             pad.names = []
             pad.trig = set()
             pad.raw = {}
+            pad.lstick = {}
+            pad.lstick_dir = {}
+            pad.taps = []
             pad.rx_dev = set()
             pad.generic = set()
             pad.styles = {}
@@ -505,6 +508,85 @@ class TestEvdevHelpers(unittest.TestCase):
             dev3.close()
             # 1st toast for dev1, 2nd toast for dev2 after ENODEV reconnect; dev3 after wake is suppressed
             self.assertEqual(pad.names, ["RivalPlay PC Controller", "RivalPlay PC Controller"])
+
+
+def _bare_pad() -> Any:
+    """Gamepad ohne Geraete-Thread (nur Zustand und Rueckrufe)."""
+    pad = object.__new__(vscommon.Gamepad)
+    pad.state, pad.lock, pad.names, pad.styles, pad.last_style = {}, threading.Lock(), [], {}, ""
+    pad.listeners, pad.changed, pad.taps = [], threading.Event(), []
+    pad.raw, pad.lstick, pad.lstick_dir, pad.trig, pad.rx_dev = {}, {}, {}, set(), set()
+    return pad
+
+
+class TestNavInput(unittest.TestCase):
+    """Richtungen des linken Sticks, kurzes Tippen und Vorrang des Steuerkreuzes (PadPump)."""
+
+    app: Any = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtGui import QGuiApplication
+        cls.app = QGuiApplication.instance() or QGuiApplication([])
+
+    def test_stick_dir(self) -> None:
+        d = vscommon.Gamepad.stick_dir
+        self.assertEqual(d(0.3, 0.1), "")                      # Drift: nichts
+        self.assertEqual(d(0.65, 0.0), "right")
+        self.assertEqual(d(0.5, 0.0), "")                      # unter STICK_ON ohne laufende Richtung
+        self.assertEqual(d(0.5, 0.0, "right"), "right")        # Hysterese: bleibt
+        self.assertEqual(d(0.3, 0.0, "right"), "")             # unter STICK_OFF: los
+        self.assertEqual(d(0.7, 0.65), "right")                # Diagonale: nur eine Richtung
+        self.assertEqual(d(0.62, 0.7, "right"), "right")       # andere Achse nicht klar staerker: bleibt
+        self.assertEqual(d(0.3, 0.9, "right"), "down")         # klar uebernommen: wechselt
+
+    def _pump(self, pad: Any) -> tuple[Any, list[str]]:
+        got: list[str] = []
+        pump = vscommon.PadPump(pad, active=lambda: True)
+        pump.key.connect(got.append)
+        pump.tick()
+        got.clear()
+        return pump, got
+
+    def test_quick_tap_not_lost(self) -> None:
+        pad = _bare_pad()
+        pump, got = self._pump(pad)
+        pad._set("/dev/input/event9", "a", True)               # Druecken und Loslassen vor dem naechsten Durchlauf
+        pad._set("/dev/input/event9", "a", False)
+        pump.tick()
+        self.assertEqual(got, ["a"])
+        pump.tick()
+        self.assertEqual(got, ["a"])                           # nicht doppelt
+
+    def test_held_press_once(self) -> None:
+        pad = _bare_pad()
+        pump, got = self._pump(pad)
+        pad._set("p", "a", True)
+        pump.tick()
+        pump.tick()
+        self.assertEqual(got, ["a"])
+        pad._set("p", "a", False)                              # los und gleich wieder gedrueckt, dazwischen kein Lauf
+        pad._set("p", "a", True)
+        pump.tick()
+        self.assertEqual(got, ["a", "a"])
+
+    def test_dpad_blocks_stick(self) -> None:
+        pad = _bare_pad()
+        pump, got = self._pump(pad)
+        pad._set("p", "stickright", True)                      # Stick haengt leicht rechts, Steuerkreuz runter
+        pad._set("p", "hatdown", True)
+        pump.tick()
+        self.assertEqual(got, ["down"])
+        pad._set("p", "hatdown", False)
+        pump.tick()
+        self.assertEqual(got, ["down"])                        # Stick bleibt gesperrt, bis er zurueck ist
+        pad._set("p", "stickright", False)
+        pump.tick()
+        pad._set("p", "stickright", True)
+        pump.tick()
+        self.assertEqual(got, ["down", "right"])
+        pump.t.stop()
 
 
 if __name__ == "__main__":

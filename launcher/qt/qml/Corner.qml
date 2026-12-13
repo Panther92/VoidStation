@@ -29,6 +29,11 @@ Window {
     property int awayMs: 0
     property bool asking: false
     property real askT0: 0
+    // Kurz nach dem Aufgehen zaehlt A am Controller nicht: Wer mit der Controller-Maus auf einen Knopf unten
+    // rechts zielt (Vollbild im Player), landet leicht am Rand, die Karte geht auf und der Klick waere sonst
+    // „Startseite“. Mit der echten Maus auf die Karte klicken geht sofort.
+    readonly property int padGraceMs: 800
+    property real openT: 0
 
     signal goHome()
     signal closeFront(var t)
@@ -47,7 +52,10 @@ Window {
         var prev = sel
         if (k === "left") sel = 0
         else if (k === "right") sel = buttons.length - 1
-        else if (k === "a") act(buttons[Math.max(0, sel)])
+        else if (k === "a") {
+            if (Date.now() - openT < padGraceMs) { vs.log("Ecke: A gleich nach dem Aufgehen – ignoriert"); return }
+            act(buttons[Math.max(0, sel)])
+        }
         else if (k === "b") { vs.playSound("back"); close("Taste B") }
         if ((k === "left" || k === "right") && sel !== prev) vs.playSound("navigate")
     }
@@ -66,6 +74,7 @@ Window {
         asking = false
         front = t
         sel = -1
+        openT = Date.now()
         rightX = right
         bottomY = bottom
         cw.x = right - gap - cw.width + 1

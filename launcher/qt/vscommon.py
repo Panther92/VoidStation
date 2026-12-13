@@ -11,6 +11,7 @@ import ctypes
 import errno
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -296,6 +297,11 @@ def _evdev_alive(path: str, dev: Any) -> bool:
 
 class Gamepad:
     REPEAT = {"left", "right", "up", "down", "lb", "rb", "lt", "rt"}
+    DPAD = {"left", "right", "up", "down", "hatleft", "hatright", "hatup", "hatdown"}
+    # Linker Stick als Richtungstaste: rund statt je Achse, nur die staerkere Achse zaehlt (keine Diagonale, die
+    # zwei Schritte ausloest), und Hysterese – eine Richtung kommt ab 0,6 Ausschlag und geht erst unter 0,35 wieder.
+    # Leicht driftende oder an der Schwelle zitternde Sticks loesen so keine Extra-Schritte mehr aus.
+    STICK_ON, STICK_OFF = 0.6, 0.35
     # Controller mit Kernel-Treiber (Xbox, PlayStation, Switch, 8BitDo, Steam …): einheitliche Tasten
     KEYS = {304: "a", 305: "b", 307: "x", 308: "y", 310: "lb", 311: "rb", 312: "lt", 313: "rt",
             314: "select", 315: "start", 544: "up", 545: "down", 546: "left", 547: "right"}
@@ -356,6 +362,11 @@ class Gamepad:
         self.names = []            # neu erkannte Controller (fuer die Meldung)
         self.trig = set()          # (geraet, achse): Achse ist eine Schultertaste (LT/RT)
         self.raw = {}              # (geraet, "rx"/"ry"/"ly"/"r3") -> Stick -1…1 bzw. gedrueckt (Controller-Maus)
+        self.lstick = {}           # geraet -> [x, y] linker Stick -1…1 (Richtungstasten)
+        self.lstick_dir = {}       # geraet -> aktuelle Stick-Richtung ("left" …) oder ""
+        # Jedes Druecken (ausser Stick-Richtungen), bis es die PadPump abholt: Ein kurzes Tippen (Druecken und
+        # Loslassen, bevor die Pumpe den Zustand liest) ginge sonst verloren
+        self.taps = []
         self.rx_dev = set()        # Geraete mit eigenem rechten Stick (ABS_RX/RY)
         self.generic = set()       # einfache USB-Pads (Tasten ab BTN_TRIGGER, R3 = BTN_BASE6)
         self.styles = {}           # geraet -> Bauart (xbox/ps/nintendo)
@@ -420,7 +431,15 @@ class Gamepad:
             self.state[(dev, key)] = on
             if on:
                 self.last_style = self.styles.get(dev, self.last_style)
+                if not key.startswith("stick") and len(self.taps) < 64:
+                    self.taps.append(key)
         self._notify()
+
+    def take_taps(self):
+        """Alle Druecke seit dem letzten Abholen (fuer die PadPump), in Reihenfolge."""
+        with self.lock:
+            taps, self.taps = self.taps, []
+        return taps
 
     def style(self):
         """Bauart fuer die Tasten-Hinweise: die des zuletzt benutzten Controllers, "" = keiner angeschlossen."""
@@ -440,8 +459,9 @@ class Gamepad:
 
     def mouse_state(self):
         """Fuer die Controller-Maus: staerkster Ausschlag je Achse ueber alle Controller, R3, untere/rechte Taste,
-        dazu L2 und L3 (zusammen: Bildschirmtastatur ueber dem Programm)."""
-        out = {"rx": 0.0, "ry": 0.0, "ly": 0.0, "r3": False, "l3": False, "a": False, "b": False, "lt": False}
+        dazu L2 und L3 (jede fuer sich: Bildschirmtastatur ueber dem Programm) und R2 (Feinmodus)."""
+        out = {"rx": 0.0, "ry": 0.0, "ly": 0.0, "r3": False, "l3": False, "a": False, "b": False, "lt": False,
+               "rt": False}
         with self.lock:
             for (_d, k), v in self.raw.items():
                 if k in ("r3", "l3"):
@@ -449,7 +469,7 @@ class Gamepad:
                 elif abs(v) > abs(out[k]):
                     out[k] = v
             for (_d, k), v in self.state.items():
-                if k in ("a", "b", "lt") and v:
+                if k in ("a", "b", "lt", "rt") and v:
                     out[k] = True
         return out
 
@@ -488,6 +508,8 @@ class Gamepad:
                     del self.state[k]
                 for k in [k for k in self.raw if k[0] == path]:
                     del self.raw[k]
+                self.lstick.pop(path, None)
+                self.lstick_dir.pop(path, None)
             self._notify()
 
         while True:
@@ -568,6 +590,20 @@ class Gamepad:
                         continue
                     _drop(dev.path)
 
+    @classmethod
+    def stick_dir(cls, x, y, cur=""):
+        """Richtung des linken Sticks fuer die Menues: "left"/"right"/"up"/"down" oder "" (siehe STICK_ON/OFF)."""
+        comp = {"left": -x, "right": x, "up": -y, "down": y}
+        if math.hypot(x, y) < cls.STICK_OFF:
+            return ""
+        best = max(comp, key=lambda k: comp[k])               # staerkere Achse, mit Vorzeichen
+        if cur and comp[cur] >= cls.STICK_OFF:
+            # Haltende Richtung bleibt, bis sie unter die Schwelle faellt oder die andere Achse klar uebernimmt
+            if best != cur and comp[best] >= cls.STICK_ON and comp[best] > comp[cur] + 0.25:
+                return best
+            return cur
+        return best if comp[best] >= cls.STICK_ON else ""
+
     def _abs(self, dev, code, value, info):
         from evdev import ecodes as E
         if code in (E.ABS_HAT0X, E.ABS_HAT0Y):
@@ -580,9 +616,12 @@ class Gamepad:
         span = (info.max - info.min) or 1
         n = max(-1.0, min(1.0, (value - (info.max + info.min) / 2) / (span / 2)))
         if code in (E.ABS_X, E.ABS_Y):
-            neg, pos = ("left", "right") if code == E.ABS_X else ("up", "down")
-            self._set(dev, "stick" + neg, n < -0.55)
-            self._set(dev, "stick" + pos, n > 0.55)
+            xy = self.lstick.setdefault(dev, [0.0, 0.0])
+            xy[0 if code == E.ABS_X else 1] = n
+            d = self.stick_dir(xy[0], xy[1], self.lstick_dir.get(dev, ""))
+            self.lstick_dir[dev] = d
+            for k in ("left", "right", "up", "down"):
+                self._set(dev, "stick" + k, k == d)
             if code == E.ABS_Y:
                 self._raw(dev, "ly", n)
         elif code in (E.ABS_RX, E.ABS_RY):
@@ -614,6 +653,9 @@ class PadPump(QObject):
         # A der Controller-Maus, mit dem in Firefox ein Feld angeklickt wurde, tippt sonst gleich auf der Tastatur)
         self.absorb, self.was_active = absorb, False
         self.idle_held = set()     # zuletzt gehaltene Tasten, waehrend die Pumpe nicht zustaendig war (absorb)
+        # Stick-Richtungen, die gesperrt sind, bis der Stick zurueck in die Mitte geht: gehalten, waehrend das
+        # Steuerkreuz benutzt wurde (sonst springt die Auswahl nach dem Loslassen des Steuerkreuzes weiter)
+        self.stick_block = set()
         self.last_style = None
         self.pending = False       # Wecken unterwegs (mehrere Ereignisse ergeben einen Durchlauf)
         # Wann gehoert der Controller diesem Programm? Standard: eines seiner Fenster ist vorn
@@ -651,8 +693,13 @@ class PadPump(QObject):
             self.last_style = st
             self.style.emit(st)
         raw = self.pad.pressed()
+        taps = [k[3:] if k.startswith("hat") else k for k in self.pad.take_taps()]
+        sticks = {k[5:] for k in raw if k.startswith("stick")}
+        if raw & Gamepad.DPAD:
+            self.stick_block |= sticks                  # Steuerkreuz hat Vorrang vor dem Stick
+        self.stick_block &= sticks                      # Stick in der Mitte bzw. andere Richtung: frei
         want = {k for k in raw if not k.startswith(("hat", "stick"))}
-        want |= {k[3:] for k in raw if k.startswith("hat")} | {k[5:] for k in raw if k.startswith("stick")}
+        want |= {k[3:] for k in raw if k.startswith("hat")} | (sticks - self.stick_block)
         if not self.active():                          # nicht vorn: Controller gehoert dem anderen Programm
             self.held = {}
             self.was_active = False
@@ -666,8 +713,20 @@ class PadPump(QObject):
             keep = want if poked else want & self.idle_held
             self.held = {k: True for k in keep}
             self.next = {k: float("inf") for k in keep}         # auch keine Wiederholung, bis losgelassen
+            if poked:
+                taps = []                               # Druecke von vorher gehoerten noch dem anderen Programm
         self.was_active = True
         self.idle_held = set()
+        # Druecke, die der Zustand nicht mehr zeigt: kurz getippt (schon wieder los) bzw. losgelassen und neu
+        # gedrueckt, bevor die Pumpe lief. Jeder zaehlt einmal, hoechstens drei je Durchlauf.
+        for k in dict.fromkeys(taps):
+            n = taps.count(k)
+            if k in want and k not in self.held:
+                n -= 1                                  # diesen einen meldet gleich der normale Weg
+            elif k in want:
+                self.next[k] = now + 0.38               # neu gedrueckt: Wiederholung beginnt von vorn
+            for _ in range(max(0, min(n, 3))):
+                self.key.emit(k)
         for k in list(self.held):
             if k not in want:
                 del self.held[k]

@@ -19,6 +19,7 @@ Test ohne Geraet: VS_API=http://127.0.0.1:8766 python3 voidstation-home.py  (z. 
 """
 import glob
 import json
+import math
 import os
 import sys
 import threading
@@ -79,8 +80,16 @@ class PadMouse:
     solange am Controller etwas ausgelenkt oder gedrueckt ist; in Ruhe schlaeft er, bis sich etwas aendert
     (Gamepad.wait_change). Fenstermanager und Launcher fragt er nur, waehrend am Controller etwas passiert."""
     NAME = PADMOUSE_NAME
-    DEAD = 0.20                    # Totzone der Sticks (driftende Sticks bewegen nichts)
+    DEAD = 0.20                    # Totzone der Sticks (driftende Sticks bewegen nichts), rund gemessen
     SCROLL_DEAD = 0.35
+    # Tempo: Bildhoehen je Sekunde bei vollem Ausschlag (gleich empfunden bei 720p, 1080p und 4K). Die Kurve
+    # (Ausschlag hoch CURVE) laesst kleine Ausschlaege sehr langsam, fuer Knoepfe; voll ausgelenkt startet der
+    # Zeiger mit RAMP_MIN des Tempos und erreicht es erst nach RAMP_S Sekunden (zum Zielen nicht zu schnell,
+    # fuer weite Wege trotzdem flott). R2 gehalten: Feinmodus mit FINE des Tempos.
+    SPEED = 1.35
+    CURVE = 2.6
+    RAMP_MIN, RAMP_S, RAMP_FROM, RAMP_AT = 0.55, 0.6, 0.7, 0.9
+    FINE = 0.35
 
     def __init__(self, pad, notify, keyboard=None):
         self.pad, self.notify = pad, notify     # notify(an: bool) – Hinweis ueber dem Programm (R3)
@@ -88,7 +97,9 @@ class PadMouse:
         self.kbd_prev = set()                          # davon im letzten Takt gehalten
         self.kbd_t = 0.0                               # letztes Auf/Zu: analoge L2-Achsen zittern an der Schwelle
         self.home_wins = set()     # Fenster der Startseite (setzt der Qt-Thread)
-        self.screen_w = 1920       # Breite des Bildschirms (setzt der Qt-Thread), bestimmt die Geschwindigkeit
+        self.screen_w = 1920       # Breite des Bildschirms (setzt der Qt-Thread)
+        self.screen_h = 1080       # Hoehe des Bildschirms (setzt der Qt-Thread), bestimmt die Geschwindigkeit
+        self.ramp = 0.0            # 0…1: wie lange der Stick schon voll ausgelenkt ist (Beschleunigung)
         self.ui: Any = None        # evdev.UInput, beim ersten Gebrauch angelegt
         self.broken = False
         self.override = {}         # Kachel (bzw. Fenster) -> per R3 gewaehlt, gilt bis zum Neustart der Startseite
@@ -162,6 +173,11 @@ class PadMouse:
         if self._buttons(False, False):
             self.ui.syn()
         self.acc = [0.0, 0.0, 0.0]
+        self.ramp = 0.0
+
+    def moving(self, st):
+        """Rechter Stick ausserhalb der (runden) Totzone?"""
+        return math.hypot(st["rx"], st["ry"]) > self.DEAD
 
     def step(self, st, now, dt):
         """Ein Takt: Zustand der Sticks/Tasten -> Mausereignisse. Rueckgabe: ob etwas geschrieben wurde."""
@@ -179,7 +195,7 @@ class PadMouse:
             self.kbd_prev = kbd
             self.release()
             return False
-        busy = (abs(st["rx"]) > self.DEAD or abs(st["ry"]) > self.DEAD or abs(st["ly"]) > self.SCROLL_DEAD
+        busy = (self.moving(st) or abs(st["ly"]) > self.SCROLL_DEAD
                 or st["r3"] or kbd or st["a"] or st["b"] or any(self.btn.values()))
         self.held_off &= held                         # losgelassen: zaehlt beim naechsten Druck wieder
         if not busy:
@@ -209,20 +225,27 @@ class PadMouse:
             log("Controller-Maus:", " + ".join(sorted(kbd)).upper().replace("LT", "L2"), "-> Bildschirmtastatur fuer", key)
             self.keyboard()
         self.kbd_prev = kbd
-        vmax = self.screen_w * 1.1                    # Pixel je Sekunde bei vollem Ausschlag
         wrote = False
-        for i, axis, code in ((0, "rx", E.REL_X), (1, "ry", E.REL_Y)):
-            n = st[axis]
-            if abs(n) <= self.DEAD:
-                self.acc[i] = 0.0
-                continue
-            v = (abs(n) - self.DEAD) / (1 - self.DEAD)
-            self.acc[i] += (1 if n > 0 else -1) * vmax * v * v * dt
-            step = int(self.acc[i])
-            if step:
-                self.acc[i] -= step
-                self.ui.write(E.EV_REL, code, step)
-                wrote = True
+        x, y = st["rx"], st["ry"]
+        m = min(1.0, math.hypot(x, y))
+        if m <= self.DEAD:
+            self.acc[0] = self.acc[1] = 0.0
+            self.ramp = 0.0
+        else:
+            v = ((m - self.DEAD) / (1 - self.DEAD)) ** self.CURVE
+            # Anlaufen: ab RAMP_FROM Ausschlag zunehmend gebremst (bei RAMP_AT voll), solange der Stick dort noch
+            # nicht RAMP_S lang steht – stetig, das Tempo springt beim Weiterdruecken also nie zurueck
+            w = max(0.0, min(1.0, (m - self.RAMP_FROM) / (self.RAMP_AT - self.RAMP_FROM)))
+            self.ramp = min(1.0, self.ramp + dt / self.RAMP_S) if w > 0 else 0.0
+            v *= 1 - (1 - self.RAMP_MIN) * (1 - self.ramp) * w
+            speed = self.screen_h * self.SPEED * v * (self.FINE if st.get("rt") else 1.0)   # Pixel je Sekunde
+            for i, n, code in ((0, x, E.REL_X), (1, y, E.REL_Y)):
+                self.acc[i] += n / m * speed * dt     # Richtung wie der Stick, auch schraeg gleich schnell
+                step = int(self.acc[i])
+                if step:
+                    self.acc[i] -= step
+                    self.ui.write(E.EV_REL, code, step)
+                    wrote = True
         n = st["ly"]
         if abs(n) > self.SCROLL_DEAD:                 # Stick hoch = nach oben scrollen, 4 bis 16 Raststufen/s
             v = (abs(n) - self.SCROLL_DEAD) / (1 - self.SCROLL_DEAD)
@@ -241,7 +264,7 @@ class PadMouse:
 
     def idle(self, st):
         """Nichts ausgelenkt, nichts gedrueckt, keine Maustaste gehalten: kein Takt noetig."""
-        return not (abs(st["rx"]) > self.DEAD or abs(st["ry"]) > self.DEAD or abs(st["ly"]) > self.SCROLL_DEAD
+        return not (self.moving(st) or abs(st["ly"]) > self.SCROLL_DEAD
                     or st["r3"] or st["l3"] or st["lt"] or st["a"] or st["b"] or any(self.btn.values()))
 
     def _run(self):
@@ -475,6 +498,7 @@ def main():
         scr = QGuiApplication.primaryScreen()
         if scr is not None:
             vs.mouse.screen_w = scr.geometry().width()
+            vs.mouse.screen_h = scr.geometry().height()
     mouse_timer = QTimer()
     mouse_timer.timeout.connect(mouse_info)
     mouse_timer.start(1000)
