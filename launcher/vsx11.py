@@ -215,6 +215,40 @@ def atoms(win, name):
     return [] if "not found" in out else re.findall(r"_[A-Z0-9_]{3,}", out.partition("=")[2])
 
 
+def wm_class(win):
+    """(instance, class) aus WM_CLASS oder ("", "")."""
+    w = _wid(win)
+    with _Session() as ok:
+        if ok:
+            raw = _prop(w, "WM_CLASS")
+            if raw:
+                parts = [p.decode("utf-8", "replace") for p in raw.split(b"\x00") if p]
+                if parts:
+                    return parts[0], parts[1] if len(parts) > 1 else ""
+            return "", ""
+    out = _tool("xprop", "-id", hex(w), "-notype", "WM_CLASS", timeout=2) or ""
+    if "not found" in out:
+        return "", ""
+    parts = re.findall(r'"([^"]*)"', out)
+    if parts:
+        return parts[0], parts[1] if len(parts) > 1 else ""
+    return "", ""
+
+
+def prop_int(win, name):
+    """Erster ganzzahliger Wert einer Format-32-Property oder 0."""
+    w = _wid(win)
+    with _Session() as ok:
+        if ok:
+            v = _prop(w, name)
+            return int(v[0]) if v else 0
+    out = _tool("xprop", "-id", hex(w), "-notype", name, timeout=2) or ""
+    if "not found" in out or "=" not in out:
+        return 0
+    m = re.search(r"-?\d+", out.partition("=")[2])
+    return int(m.group(0)) if m else 0
+
+
 def activate(win):
     """Fenster nach vorn holen, wie wmctrl -i -a: Arbeitsflaeche wechseln, aktivieren, anheben."""
     w = _wid(win)
