@@ -42,7 +42,7 @@ import zlib
 from html import escape as html_escape, unescape as html_unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import tvindex
 import vsaccount
@@ -17581,6 +17581,8 @@ def gamepad_watcher():
         for k, t in list(hold_since.items()):
             if k not in done and time.monotonic() - t >= HOLD_ACTIONS[k[1].rpartition(":")[2]]:
                 done.add(k)
+                fn: Callable[..., Any]
+                args: tuple[Any, ...]
                 if k[1] == "guide_home":
                     fn, args = raise_home, ()
                 elif k[1] == "fullscreen":

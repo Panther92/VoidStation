@@ -661,6 +661,7 @@ class TestSteamGuideHome(unittest.TestCase):
             BTN={304: "BTN_SOUTH", 316: "BTN_MODE", 317: "BTN_THUMBL"},
             KEY={},
         )
+        dev: Any = None
         fake_evdev = types.SimpleNamespace(
             list_devices=lambda: ["/dev/input/event99"],
             InputDevice=lambda _path: dev,
