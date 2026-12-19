@@ -16,7 +16,7 @@ Window {
     flags: Qt.Window | Qt.FramelessWindowHint
     color: Ui.c.bgMain
     onActiveChanged: {
-        if (active) { corner.close(); music.close(); kbd.close("Startseite vorn"); app.forceActiveFocus(); app.poll() }
+        if (active) { app.wakeFx(); corner.close(); music.close(); kbd.close("Startseite vorn"); app.forceActiveFocus(); app.poll() }
         else if (app.splashTile) hideSplashLater.restart()     // Programm hat ein Fenster: Startbildschirm weg
     }
     Timer { id: hideSplashLater; interval: 400; onTriggered: if (!win.active) app.hideSplash() }
@@ -52,6 +52,9 @@ Window {
         property string hdrTime: ""
         property bool started: false
         property bool shown: false                // Kacheln gezeichnet: Ladebild weg
+        property bool fxAwake: true               // Hintergrund-Effekte pausieren nach Leerlauf
+        Timer { id: fxIdle; interval: 45000; onTriggered: app.fxAwake = false }
+        function wakeFx() { fxAwake = true; fxIdle.restart() }
         property var session: null
         property var parentalStatus: null
         property var devicePolicy: null
@@ -71,6 +74,7 @@ Window {
             Ui.app = app
             layout()
             init()
+            fxIdle.restart()
         }
 
         // ------------------------------------------------------------ Masse
@@ -103,6 +107,7 @@ Window {
         readonly property var layerOrder: [osk, authDlg, acctEdit, adlg, powerDlg, accountPicker, keymap, emuopts, roms, tv, vpnLayer, apps, radio, settings, inst]
         property string layerName: "home"
         property Item layerRoot: homeView
+        onLayerNameChanged: if (layerName === "home") wakeFx()
         function updateLayer() {
             var n = "home", r = homeView
             if (kbd.visible) { n = "kbd"; r = kbd.root }          // Tastatur ueber einem Programm (eigenes Fenster)
@@ -242,11 +247,13 @@ Window {
             var moved = !first && (Math.abs(gx - mouseGX) > 2 || Math.abs(gy - mouseGY) > 2)
             if (first || moved) { mouseGX = gx; mouseGY = gy }
             if (!moved) return                    // Zeiger steht still: Kachel ist nur darunter durchgewandert
+            wakeFx()
             if (splashTile || !Nav.alive(item, layerRoot) || Nav.current === item) return
             if (item.noHoverFocus) return
             setFocus(item)
         }
         function mouseClick(item, button) {
+            wakeFx()
             if (splashTile) return splashToBackground()
             if (!Nav.alive(item, layerRoot) && !(item.navigable === false && item.visible)) return
             if (button === Qt.RightButton) {
@@ -273,6 +280,7 @@ Window {
         }
 
         Keys.onPressed: function (e) {
+            wakeFx()
             var k = e.key
             if (updScreen.shown) {                // Updates im Vollbild: nur Esc / B (im Hintergrund weiter)
                 if (k === Qt.Key_Escape || k === Qt.Key_Backspace || k === Qt.Key_Back) { vs.playSound("back"); updScreen.toBackground() }
@@ -300,6 +308,7 @@ Window {
         Connections {
             target: vs
             function onPadKey(k) {
+                app.wakeFx()
                 if (music.visible) return music.navKey(k)
                 if (corner.visible) return corner.navKey(k)
                 if (kbd.visible) return kbd.pad(k)
@@ -839,7 +848,7 @@ Window {
             anchors.fill: parent
             wallpaper: app.sett && app.sett.wallpaper && app.sett.wallpaper.url ? app.sett.wallpaper.url
                      : (app.cfg && app.cfg.background ? Ui.url(app.cfg.background) : "")
-            fxRunning: win.active && app.layerName === "home"
+            fxRunning: win.active && app.layerName === "home" && app.fxAwake
         }
 
         Item {

@@ -1,5 +1,5 @@
-/* VoidStation Theme: xmas-2026 (Weihnachten 2026 – Classic Evergreen & Gold) */
-:root[data-theme="xmas-2026"] {
+/* VoidStation Theme: xmas (Weihnachten – Classic Evergreen & Gold) */
+:root[data-theme="xmas"] {
   --bg-main: #0a1612;
   --bg-radial-1: #163329;
   --bg-radial-2: #241914;
@@ -52,12 +52,11 @@
   --fx-light-1: #ffe299;
   --fx-light-2: #ef636b;
   --fx-light-3: #6edba0;
-  --fx-tile-glow: rgba(242, 199, 110, 0.28);
   --fx-tile-rim: rgba(245, 215, 140, 0.24);
   --fx-accent-line: rgba(242, 199, 110, 0.42);
 }
 
-:root[data-theme="xmas-2026"] .pill.on,
-:root[data-theme="xmas-2026"] .key.on {
+:root[data-theme="xmas"] .pill.on,
+:root[data-theme="xmas"] .key.on {
   color: #0a1612;
 }

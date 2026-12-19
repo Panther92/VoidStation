@@ -55,7 +55,7 @@ Rectangle {
         ScriptAction { script: { ly.visible = false; ly.closed(); if (hideAnim.done) hideAnim.done(); if (Ui.app.trimSoon) Ui.app.trimSoon() } }
     }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: function (w) { w.accepted = true } }  // nichts dahinter anklickbar
-    Rectangle {                                  // dezente Akzentlinie oben fuer festliche Themes (z. B. xmas-2026*)
+    Rectangle {                                  // dezente Akzentlinie oben fuer festliche Themes (z. B. xmas*)
         anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
         height: Math.max(2, Math.round(2 * Ui.f))
         color: Ui.c.fxAccentLine || "transparent"

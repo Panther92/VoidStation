@@ -1,5 +1,5 @@
-/* VoidStation Theme: xmas-2026-light (Weihnachten 2026 Hell – Snow Cream, Evergreen & Holly) */
-:root[data-theme="xmas-2026-light"] {
+/* VoidStation Theme: xmas-light (Weihnachten Hell – Snow Cream, Evergreen & Holly) */
+:root[data-theme="xmas-light"] {
   --bg-main: #f6f2e9;
   --bg-radial-1: #ebe2ce;
   --bg-radial-2: #e1eae4;
@@ -52,60 +52,59 @@
   --fx-light-1: #d49b34;
   --fx-light-2: #ba3342;
   --fx-light-3: #2a7853;
-  --fx-tile-glow: rgba(159, 34, 50, 0.22);
   --fx-tile-rim: rgba(204, 152, 54, 0.22);
   --fx-accent-line: rgba(185, 135, 39, 0.36);
 }
 
-:root[data-theme="xmas-2026-light"] .pill.on,
-:root[data-theme="xmas-2026-light"] .key.on {
+:root[data-theme="xmas-light"] .pill.on,
+:root[data-theme="xmas-light"] .key.on {
   color: #fdfbf7;
 }
 
 /* Startseiten-Kacheln haben dunkle/gesättigte Akzentfarben: Schrift, Icons und Uhr weiß */
-:root[data-theme="xmas-2026-light"] #track .tile {
+:root[data-theme="xmas-light"] #track .tile {
   color: #ffffff;
 }
 
-:root[data-theme="xmas-2026-light"] #track .tile .sub {
+:root[data-theme="xmas-light"] #track .tile .sub {
   color: rgba(255, 255, 255, 0.85);
 }
 
-:root[data-theme="xmas-2026-light"] #track .tile.clock .date,
-:root[data-theme="xmas-2026-light"] #track .tile.radio .now .ti {
+:root[data-theme="xmas-light"] #track .tile.clock .date,
+:root[data-theme="xmas-light"] #track .tile.radio .now .ti {
   color: rgba(255, 255, 255, 0.8);
 }
 
-:root[data-theme="xmas-2026-light"] #track .tile .run {
+:root[data-theme="xmas-light"] #track .tile .run {
   background: rgba(255, 255, 255, 0.9);
 }
 
 /* Einstellungs-Kacheln haben ebenfalls kräftige Farben: weiße Schrift */
-:root[data-theme="xmas-2026-light"] #sTrack .tile.setcat {
+:root[data-theme="xmas-light"] #sTrack .tile.setcat {
   color: #ffffff;
 }
 
-:root[data-theme="xmas-2026-light"] #sTrack .tile.setcat .ssub {
+:root[data-theme="xmas-light"] #sTrack .tile.setcat .ssub {
   color: rgba(255, 255, 255, 0.85);
 }
 
-:root[data-theme="xmas-2026-light"] #sTrack .tile.setcat .ssub b {
+:root[data-theme="xmas-light"] #sTrack .tile.setcat .ssub b {
   color: #ffffff;
 }
 
 /* Sender-, Radio- und App-Karten sind hell: dunkle Schrift – außer der gerade laufende Sender (dunkler Akzent) */
-:root[data-theme="xmas-2026-light"] .station,
-:root[data-theme="xmas-2026-light"] .appcard {
+:root[data-theme="xmas-light"] .station,
+:root[data-theme="xmas-light"] .appcard {
   color: var(--text-primary);
 }
 
-:root[data-theme="xmas-2026-light"] .station .star,
-:root[data-theme="xmas-2026-light"] .chan .q {
+:root[data-theme="xmas-light"] .station .star,
+:root[data-theme="xmas-light"] .chan .q {
   color: var(--text-dim);
 }
 
-:root[data-theme="xmas-2026-light"] .station.playing,
-:root[data-theme="xmas-2026-light"] .station.playing .star,
-:root[data-theme="xmas-2026-light"] .chan.playing .q {
+:root[data-theme="xmas-light"] .station.playing,
+:root[data-theme="xmas-light"] .station.playing .star,
+:root[data-theme="xmas-light"] .chan.playing .q {
   color: #ffffff;
 }

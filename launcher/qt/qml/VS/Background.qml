@@ -12,7 +12,6 @@ Item {
     property bool veil: true                     // false: Bild pur (Vorschau in den Einstellungen)
     property bool fx: true
     property bool fxRunning: true
-    property bool fxCompact: false
     readonly property bool allowed: Ui.wallOk || !veil
     readonly property bool showing: allowed && img.status === Image.Ready
 
@@ -68,7 +67,6 @@ Item {
             ThemeFx {
                 running: bg.fxRunning
                 hasWallpaper: bg.showing
-                compact: bg.fxCompact
             }
         }
     }

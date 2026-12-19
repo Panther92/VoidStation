@@ -1,5 +1,5 @@
-/* VoidStation Theme: xmas-2026-hearth (Weihnachten 2026 Kaminfeuer – Cozy Amber & Cinnamon) */
-:root[data-theme="xmas-2026-hearth"] {
+/* VoidStation Theme: xmas-hearth (Weihnachten Kaminfeuer – Cozy Amber & Cinnamon) */
+:root[data-theme="xmas-hearth"] {
   --bg-main: #17100c;
   --bg-radial-1: #341d11;
   --bg-radial-2: #261611;
@@ -52,12 +52,11 @@
   --fx-light-1: #ffe09e;
   --fx-light-2: #f5a648;
   --fx-light-3: #e86b4a;
-  --fx-tile-glow: rgba(245, 182, 98, 0.30);
   --fx-tile-rim: rgba(245, 194, 122, 0.24);
   --fx-accent-line: rgba(240, 160, 80, 0.44);
 }
 
-:root[data-theme="xmas-2026-hearth"] .pill.on,
-:root[data-theme="xmas-2026-hearth"] .key.on {
+:root[data-theme="xmas-hearth"] .pill.on,
+:root[data-theme="xmas-hearth"] .key.on {
   color: #17100c;
 }

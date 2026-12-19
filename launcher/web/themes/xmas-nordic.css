@@ -1,5 +1,5 @@
-/* VoidStation Theme: xmas-2026-nordic (Weihnachten 2026 Winternacht – Arctic Night & Aurora) */
-:root[data-theme="xmas-2026-nordic"] {
+/* VoidStation Theme: xmas-nordic (Weihnachten Winternacht – Arctic Night & Aurora) */
+:root[data-theme="xmas-nordic"] {
   --bg-main: #09111f;
   --bg-radial-1: #132a42;
   --bg-radial-2: #171c36;
@@ -52,12 +52,11 @@
   --fx-light-1: #5ee3b5;
   --fx-light-2: #7cc8f8;
   --fx-light-3: #ba9cf9;
-  --fx-tile-glow: rgba(132, 210, 255, 0.28);
   --fx-tile-rim: rgba(145, 220, 255, 0.24);
   --fx-accent-line: rgba(124, 200, 248, 0.42);
 }
 
-:root[data-theme="xmas-2026-nordic"] .pill.on,
-:root[data-theme="xmas-2026-nordic"] .key.on {
+:root[data-theme="xmas-nordic"] .pill.on,
+:root[data-theme="xmas-nordic"] .key.on {
   color: #09111f;
 }

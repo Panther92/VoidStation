@@ -16,13 +16,6 @@ Focusable {
     scale: pressedNow ? 0.97 : focused ? 1.03 : 1
     Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
 
-    Rectangle {                                    // sanftes Leuchten fuer festliche Themes (z. B. xmas-2026*)
-        anchors.fill: parent
-        anchors.margins: -10 * Ui.f
-        color: Ui.c.fxTileGlow || "transparent"
-        visible: t.focused && !!Ui.c.fxTileGlow
-        z: -3
-    }
     Rectangle {                                    // Fokusrahmen
         anchors.fill: parent
         anchors.margins: -6 * Ui.f
