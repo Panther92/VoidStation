@@ -200,6 +200,7 @@
   "audio.soundsPreset.void": "Void",
   "audio.soundsPreset.retro": "Retro",
   "audio.soundsPreset.minimal": "Minimal",
+  "audio.soundsPreset.xmas": "Weihnachten",
   "audio.soundsVol": "Lautstärke",
   "audio.soundsCustomOne": "1 eigener Ton aktiv",
   "audio.soundsCustomMany": "{n} eigene Töne aktiv",
