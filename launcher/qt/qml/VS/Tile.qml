@@ -16,6 +16,13 @@ Focusable {
     scale: pressedNow ? 0.97 : focused ? 1.03 : 1
     Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
 
+    Rectangle {                                    // sanftes Leuchten fuer festliche Themes (z. B. xmas-2026*)
+        anchors.fill: parent
+        anchors.margins: -10 * Ui.f
+        color: Ui.c.fxTileGlow || "transparent"
+        visible: t.focused && !!Ui.c.fxTileGlow
+        z: -3
+    }
     Rectangle {                                    // Fokusrahmen
         anchors.fill: parent
         anchors.margins: -6 * Ui.f
@@ -49,6 +56,13 @@ Focusable {
             z: 51
             color: "#000000"
             opacity: t.pressedNow ? 0.1 : 0
+        }
+        Rectangle {                                // dezente Oberkante fuer festliche Themes (z. B. Gold-/Eis-Schimmer)
+            anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+            height: Math.max(1, Math.round(Ui.f))
+            color: Ui.c.fxTileRim || "transparent"
+            visible: !!Ui.c.fxTileRim
+            z: 52
         }
     }
     transform: Translate { id: shift; x: 0; y: 0 }

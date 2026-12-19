@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-PRESETS = ("void", "retro", "minimal")
+PRESETS = ("void", "retro", "minimal", "xmas")
 EVENTS = ("navigate", "select", "back", "group", "toggle", "volume", "notify", "error", "startup", "shutdown")
 EXTS = (".wav", ".ogg", ".flac", ".oga")
 DEFAULT_VOLUME = 70

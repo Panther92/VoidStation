@@ -1,0 +1,111 @@
+/* VoidStation Theme: xmas-2026-light (Weihnachten 2026 Hell – Snow Cream, Evergreen & Holly) */
+:root[data-theme="xmas-2026-light"] {
+  --bg-main: #f6f2e9;
+  --bg-radial-1: #ebe2ce;
+  --bg-radial-2: #e1eae4;
+  --surface-base: #efe9dc;
+  --surface-raised: #fdfbf7;
+  --surface-card: #ffffff;
+  --surface-card-hover: #f2ece0;
+  --surface-active: #1a5c40;
+  --surface-dialog: #fdfbf7;
+  --surface-overlay: rgba(16, 28, 22, 0.56);
+
+  --text-primary: #16261e;
+  --text-secondary: rgba(22, 38, 30, 0.78);
+  --text-dim: rgba(22, 38, 30, 0.64);
+  --text-faint: rgba(22, 38, 30, 0.46);
+  --text-inverse: #fdfbf7;
+
+  --border-subtle: #d5ccbc;
+  --border-muted: rgba(22, 66, 46, 0.18);
+  --border-focus: #9f2232;
+  --focus-ring: 0 0 0 2px var(--border-focus);
+  --divider: #dcd4c5;
+
+  --status-ok-bg: #206b45;
+  --status-ok-text: #155c38;
+  --status-warn-bg: rgba(204, 138, 24, 0.16);
+  --status-warn-border: rgba(184, 120, 14, 0.65);
+  --status-warn-text: #8c5306;
+  --status-danger-bg: #a8202c;
+  --status-danger-text: #9e1b27;
+  --status-info-bg: #1c557a;
+
+  --accent-radio: #6e2d3f;
+  --accent-tv: #1e574e;
+  --tile-default-c: #dde5df;
+
+  --wallpaper-veil-1: rgba(246, 242, 233, 0.72);
+  --wallpaper-veil-2: rgba(246, 242, 233, 0.90);
+
+  --bg: var(--bg-main);
+  --text: var(--text-primary);
+  --focus: var(--border-focus);
+
+  /* Opt-in festive Qt/QML effects (VS/ThemeFx.qml, Tile.qml, Layer.qml) */
+  --fx-scene: classic-light;
+  --fx-snow: rgba(255, 255, 255, 0.92);
+  --fx-star: rgba(196, 144, 42, 0.62);
+  --fx-glow: rgba(229, 184, 92, 0.22);
+  --fx-horizon: rgba(189, 209, 196, 0.52);
+  --fx-light-1: #d49b34;
+  --fx-light-2: #ba3342;
+  --fx-light-3: #2a7853;
+  --fx-tile-glow: rgba(159, 34, 50, 0.22);
+  --fx-tile-rim: rgba(204, 152, 54, 0.22);
+  --fx-accent-line: rgba(185, 135, 39, 0.36);
+}
+
+:root[data-theme="xmas-2026-light"] .pill.on,
+:root[data-theme="xmas-2026-light"] .key.on {
+  color: #fdfbf7;
+}
+
+/* Startseiten-Kacheln haben dunkle/gesättigte Akzentfarben: Schrift, Icons und Uhr weiß */
+:root[data-theme="xmas-2026-light"] #track .tile {
+  color: #ffffff;
+}
+
+:root[data-theme="xmas-2026-light"] #track .tile .sub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="xmas-2026-light"] #track .tile.clock .date,
+:root[data-theme="xmas-2026-light"] #track .tile.radio .now .ti {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+:root[data-theme="xmas-2026-light"] #track .tile .run {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+/* Einstellungs-Kacheln haben ebenfalls kräftige Farben: weiße Schrift */
+:root[data-theme="xmas-2026-light"] #sTrack .tile.setcat {
+  color: #ffffff;
+}
+
+:root[data-theme="xmas-2026-light"] #sTrack .tile.setcat .ssub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="xmas-2026-light"] #sTrack .tile.setcat .ssub b {
+  color: #ffffff;
+}
+
+/* Sender-, Radio- und App-Karten sind hell: dunkle Schrift – außer der gerade laufende Sender (dunkler Akzent) */
+:root[data-theme="xmas-2026-light"] .station,
+:root[data-theme="xmas-2026-light"] .appcard {
+  color: var(--text-primary);
+}
+
+:root[data-theme="xmas-2026-light"] .station .star,
+:root[data-theme="xmas-2026-light"] .chan .q {
+  color: var(--text-dim);
+}
+
+:root[data-theme="xmas-2026-light"] .station.playing,
+:root[data-theme="xmas-2026-light"] .station.playing .star,
+:root[data-theme="xmas-2026-light"] .chan.playing .q {
+  color: #ffffff;
+}

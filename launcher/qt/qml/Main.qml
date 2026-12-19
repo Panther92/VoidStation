@@ -839,6 +839,7 @@ Window {
             anchors.fill: parent
             wallpaper: app.sett && app.sett.wallpaper && app.sett.wallpaper.url ? app.sett.wallpaper.url
                      : (app.cfg && app.cfg.background ? Ui.url(app.cfg.background) : "")
+            fxRunning: win.active && app.layerName === "home"
         }
 
         Item {

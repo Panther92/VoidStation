@@ -10,6 +10,9 @@ Item {
     id: bg
     property string wallpaper: ""
     property bool veil: true                     // false: Bild pur (Vorschau in den Einstellungen)
+    property bool fx: true
+    property bool fxRunning: true
+    property bool fxCompact: false
     readonly property bool allowed: Ui.wallOk || !veil
     readonly property bool showing: allowed && img.status === Image.Ready
 
@@ -56,6 +59,17 @@ Item {
         gradient: Gradient {
             GradientStop { position: 0; color: Ui.wallVeil1 }
             GradientStop { position: 1; color: Ui.wallVeil2 }
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: bg.fx && !!(Ui.c.fxScene)
+        sourceComponent: Component {
+            ThemeFx {
+                running: bg.fxRunning
+                hasWallpaper: bg.showing
+                compact: bg.fxCompact
+            }
         }
     }
 }

@@ -1,0 +1,63 @@
+/* VoidStation Theme: xmas-2026-nordic (Weihnachten 2026 Winternacht – Arctic Night & Aurora) */
+:root[data-theme="xmas-2026-nordic"] {
+  --bg-main: #09111f;
+  --bg-radial-1: #132a42;
+  --bg-radial-2: #171c36;
+  --surface-base: #0e182b;
+  --surface-raised: #132139;
+  --surface-card: #182946;
+  --surface-card-hover: #21375c;
+  --surface-active: #7cc8f8;
+  --surface-dialog: #101d33;
+  --surface-overlay: rgba(5, 9, 18, 0.78);
+
+  --text-primary: #edf4fc;
+  --text-secondary: rgba(237, 244, 252, 0.78);
+  --text-dim: rgba(237, 244, 252, 0.66);
+  --text-faint: rgba(237, 244, 252, 0.46);
+  --text-inverse: #09111f;
+
+  --border-subtle: #283f63;
+  --border-muted: rgba(132, 210, 255, 0.26);
+  --border-focus: #84d2ff;
+  --focus-ring: 0 0 0 2px var(--border-focus);
+  --divider: #233859;
+
+  --status-ok-bg: #1e6b58;
+  --status-ok-text: #6de8c0;
+  --status-warn-bg: rgba(242, 201, 125, 0.16);
+  --status-warn-border: rgba(242, 201, 125, 0.6);
+  --status-warn-text: #f5d38e;
+  --status-danger-bg: #7a2942;
+  --status-danger-text: #f893ac;
+  --status-info-bg: #244b7a;
+
+  --accent-radio: #3c3366;
+  --accent-tv: #1d4963;
+  --tile-default-c: #1c2f4f;
+
+  --wallpaper-veil-1: rgba(9, 17, 31, 0.64);
+  --wallpaper-veil-2: rgba(9, 17, 31, 0.86);
+
+  --bg: var(--bg-main);
+  --text: var(--text-primary);
+  --focus: var(--border-focus);
+
+  /* Opt-in festive Qt/QML effects (VS/ThemeFx.qml, Tile.qml, Layer.qml) */
+  --fx-scene: nordic;
+  --fx-snow: rgba(236, 246, 255, 0.76);
+  --fx-star: rgba(218, 240, 255, 0.88);
+  --fx-glow: rgba(94, 227, 181, 0.18);
+  --fx-horizon: rgba(18, 34, 58, 0.78);
+  --fx-light-1: #5ee3b5;
+  --fx-light-2: #7cc8f8;
+  --fx-light-3: #ba9cf9;
+  --fx-tile-glow: rgba(132, 210, 255, 0.28);
+  --fx-tile-rim: rgba(145, 220, 255, 0.24);
+  --fx-accent-line: rgba(124, 200, 248, 0.42);
+}
+
+:root[data-theme="xmas-2026-nordic"] .pill.on,
+:root[data-theme="xmas-2026-nordic"] .key.on {
+  color: #09111f;
+}

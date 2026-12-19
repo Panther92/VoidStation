@@ -1,0 +1,63 @@
+/* VoidStation Theme: xmas-2026 (Weihnachten 2026 – Classic Evergreen & Gold) */
+:root[data-theme="xmas-2026"] {
+  --bg-main: #0a1612;
+  --bg-radial-1: #163329;
+  --bg-radial-2: #241914;
+  --surface-base: #10201a;
+  --surface-raised: #152921;
+  --surface-card: #1a3228;
+  --surface-card-hover: #244336;
+  --surface-active: #c8963e;
+  --surface-dialog: #12231c;
+  --surface-overlay: rgba(5, 12, 9, 0.78);
+
+  --text-primary: #f4efe6;
+  --text-secondary: rgba(244, 239, 230, 0.78);
+  --text-dim: rgba(244, 239, 230, 0.66);
+  --text-faint: rgba(244, 239, 230, 0.46);
+  --text-inverse: #0a1612;
+
+  --border-subtle: #294639;
+  --border-muted: rgba(242, 199, 110, 0.28);
+  --border-focus: #f2c76e;
+  --focus-ring: 0 0 0 2px var(--border-focus);
+  --divider: #243f33;
+
+  --status-ok-bg: #276948;
+  --status-ok-text: #86e0ad;
+  --status-warn-bg: rgba(242, 199, 110, 0.16);
+  --status-warn-border: rgba(242, 199, 110, 0.6);
+  --status-warn-text: #f7d683;
+  --status-danger-bg: #7a262e;
+  --status-danger-text: #f79298;
+  --status-info-bg: #26485e;
+
+  --accent-radio: #5a2b3d;
+  --accent-tv: #1e4b45;
+  --tile-default-c: #1e382d;
+
+  --wallpaper-veil-1: rgba(10, 22, 18, 0.64);
+  --wallpaper-veil-2: rgba(10, 22, 18, 0.86);
+
+  --bg: var(--bg-main);
+  --text: var(--text-primary);
+  --focus: var(--border-focus);
+
+  /* Opt-in festive Qt/QML effects (VS/ThemeFx.qml, Tile.qml, Layer.qml) */
+  --fx-scene: classic;
+  --fx-snow: rgba(248, 244, 235, 0.72);
+  --fx-star: rgba(255, 236, 179, 0.85);
+  --fx-glow: rgba(242, 199, 110, 0.20);
+  --fx-horizon: rgba(15, 38, 29, 0.72);
+  --fx-light-1: #ffe299;
+  --fx-light-2: #ef636b;
+  --fx-light-3: #6edba0;
+  --fx-tile-glow: rgba(242, 199, 110, 0.28);
+  --fx-tile-rim: rgba(245, 215, 140, 0.24);
+  --fx-accent-line: rgba(242, 199, 110, 0.42);
+}
+
+:root[data-theme="xmas-2026"] .pill.on,
+:root[data-theme="xmas-2026"] .key.on {
+  color: #0a1612;
+}

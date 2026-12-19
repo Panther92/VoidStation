@@ -1,0 +1,63 @@
+/* VoidStation Theme: xmas-2026-hearth (Weihnachten 2026 Kaminfeuer – Cozy Amber & Cinnamon) */
+:root[data-theme="xmas-2026-hearth"] {
+  --bg-main: #17100c;
+  --bg-radial-1: #341d11;
+  --bg-radial-2: #261611;
+  --surface-base: #1f1510;
+  --surface-raised: #281b15;
+  --surface-card: #32221a;
+  --surface-card-hover: #422d22;
+  --surface-active: #e89b4a;
+  --surface-dialog: #231812;
+  --surface-overlay: rgba(12, 7, 5, 0.78);
+
+  --text-primary: #f7ede2;
+  --text-secondary: rgba(247, 237, 226, 0.78);
+  --text-dim: rgba(247, 237, 226, 0.66);
+  --text-faint: rgba(247, 237, 226, 0.46);
+  --text-inverse: #17100c;
+
+  --border-subtle: #4a3326;
+  --border-muted: rgba(245, 178, 91, 0.28);
+  --border-focus: #f5b662;
+  --focus-ring: 0 0 0 2px var(--border-focus);
+  --divider: #402c21;
+
+  --status-ok-bg: #36663d;
+  --status-ok-text: #95de96;
+  --status-warn-bg: rgba(246, 193, 92, 0.16);
+  --status-warn-border: rgba(246, 193, 92, 0.6);
+  --status-warn-text: #f7cc74;
+  --status-danger-bg: #7a2a26;
+  --status-danger-text: #f6938c;
+  --status-info-bg: #364a63;
+
+  --accent-radio: #5e2c32;
+  --accent-tv: #2b4a42;
+  --tile-default-c: #38261d;
+
+  --wallpaper-veil-1: rgba(23, 16, 12, 0.64);
+  --wallpaper-veil-2: rgba(23, 16, 12, 0.86);
+
+  --bg: var(--bg-main);
+  --text: var(--text-primary);
+  --focus: var(--border-focus);
+
+  /* Opt-in festive Qt/QML effects (VS/ThemeFx.qml, Tile.qml, Layer.qml) */
+  --fx-scene: hearth;
+  --fx-snow: rgba(255, 209, 138, 0.78);
+  --fx-star: rgba(255, 224, 163, 0.82);
+  --fx-glow: rgba(240, 146, 66, 0.24);
+  --fx-horizon: rgba(46, 25, 15, 0.72);
+  --fx-light-1: #ffe09e;
+  --fx-light-2: #f5a648;
+  --fx-light-3: #e86b4a;
+  --fx-tile-glow: rgba(245, 182, 98, 0.30);
+  --fx-tile-rim: rgba(245, 194, 122, 0.24);
+  --fx-accent-line: rgba(240, 160, 80, 0.44);
+}
+
+:root[data-theme="xmas-2026-hearth"] .pill.on,
+:root[data-theme="xmas-2026-hearth"] .key.on {
+  color: #17100c;
+}
