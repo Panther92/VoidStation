@@ -8,6 +8,9 @@ hotfixes to it `## 2026.11.1 – …`. New changes go first under `## Testing �
 at the top; `vspub --release` or `vspub --hotfix` assigns the number when releasing (see `RELEASING.md`).
 Older versions (up to 0.15.0) still use the old numbering.
 
+## 2026.12.5 – 2026-12-19
+- **Steam: Guide/Home button no longer bounces back and forth**: In Big Picture mode and Steam games, pressing the controller's Guide/Home button briefly now opens only the Steam menu or overlay without simultaneously switching to the VoidStation start screen and jumping back. Holding Guide for about one second (without another input) still returns to the start screen; all other apps as well as <kbd>Win</kbd> and the bottom right corner continue to switch immediately (configurable per tile via `"guide_home"`)
+
 ## 2026.12.4 – 2026-12-11
 - **Wired USB controllers after reboot and sleep/wake**: Wired controllers (such as XInput and third-party PC gamepads) now have USB autosuspend and remote wakeup disabled (keyboards, mice, and USB remotes still wake the system). Connected USB controllers are cleanly re-enumerated on boot and after resuming from standby, and both the home/player UI and the Guide/screenshot watcher automatically drop stale input descriptors and reattach after wake without unplugging and replugging the USB cable. Check state with `voidstation-gamepad status` or disable automatic resets with `sudo voidstation-gamepad off`
 - Discord: did not start after installing it (“Discord failed to open”). Since version 1.0.173 (7 December), Discord ships a new launcher that downloads the actual app on first start – VoidStation still called it through `sh` like the old start script. New installations now start it directly; the update fixes existing ones

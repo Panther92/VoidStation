@@ -78,7 +78,8 @@
       "arch": [
         "x86_64"
       ],
-      "age_rating": 16
+      "age_rating": 16,
+      "guide_home": "hold"
     },
     {
       "id": "heroic",
@@ -216,7 +217,8 @@
         "icon": "monitor",
         "sub": "PC-Streaming"
       },
-      "retired": true
+      "retired": true,
+      "guide_home": "hold"
     },
     {
       "id": "discord",

@@ -125,7 +125,7 @@ Every VoidStation has a Windows share. On your PC, type `\\<hostname>\share` int
 
 Emulators are in the AppCenter under *Emulators*. ROMs go into the shared folder under `share/ROMs/<system>`, for example `gba`, `gbc`, `snes`, `nes`, `psx`, `psp`, `nds`, `gamecube` or `dreamcast`. The emulator tile then shows a game list; without games, the emulator starts directly. The mGBA tile lists Game Boy Color games (`gbc`) together with `gba`; DOSBox Staging starts ready to go with `share/ROMs/dos` as drive C.
 
-A running game belongs to its tile: after <kbd>Guide</kbd> / <kbd>Win</kbd>, the tile brings it back with <kbd>A</kbd>, and <kbd>Y</kbd> or *Close app* in the corner ends it. While the start screen or another program is in front, the emulator pauses and later continues exactly where it was (not for Steam and network games).
+A running game belongs to its tile: after <kbd>Guide</kbd> / <kbd>Win</kbd>, the tile brings it back with <kbd>A</kbd>, and <kbd>Y</kbd> or *Close app* in the corner ends it. While the start screen or another program is in front, the emulator pauses and later continues exactly where it was (not for Steam and network games). In Steam (Big Picture and Steam games), pressing <kbd>Guide</kbd> briefly opens the Steam menu or overlay; holding it for about a second switches to the start screen (<kbd>Win</kbd> and the bottom right corner always work right away).
 
 ## TV program guide {#epg}
 

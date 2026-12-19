@@ -42,7 +42,7 @@ import zlib
 from html import escape as html_escape, unescape as html_unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import tvindex
 import vsaccount
@@ -227,6 +227,43 @@ def session_pids(sid):
 def active_window():
     """Kennung des aktiven Fensters (_NET_ACTIVE_WINDOW) oder None."""
     return vsx11.active_window() or None
+
+
+_STEAM_CLASSES = frozenset({"steam", "steamwebhelper", "steam-runtime", "gamescope"})
+_STEAM_CLASS_PREFIXES = ("steam_app_", "steam_proton")
+_STEAM_COMMS = frozenset({"steam", "steamwebhelper"})
+
+
+def is_steam_window(wid, pid=0, title=""):
+    """True, wenn das Fenster zu Steam (Big Picture oder ein Steam-Spiel) gehoert."""
+    if not wid or HOME_TITLE in (title or ""):
+        return False
+    if vsx11.prop_int(wid, "STEAM_BIGPICTURE") > 0 or vsx11.prop_int(wid, "STEAM_GAME") > 0:
+        return True
+    inst, cls = vsx11.wm_class(wid)
+    for part in (inst, cls):
+        low = (part or "").strip().lower()
+        if low in _STEAM_CLASSES or low.startswith(_STEAM_CLASS_PREFIXES):
+            return True
+    tl = (title or "").strip().lower()
+    if tl in ("steam", "steam big picture mode") or tl.startswith("steam big picture"):
+        return True
+    pid = pid or vsx11.window_pid(wid)
+    if pid and pid > 1:
+        try:
+            comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="replace").strip().lower()
+            if comm in _STEAM_COMMS:
+                return True
+        except OSError:
+            pass
+        try:
+            env_raw = Path(f"/proc/{pid}/environ").read_bytes()
+            for entry in env_raw.split(b"\x00"):
+                if entry.startswith((b"SteamAppId=", b"SteamGameId=")):
+                    return True
+        except OSError:
+            pass
+    return False
 
 
 def media_notify(cmd):
@@ -540,33 +577,55 @@ class AppManager:
                     return
                 time.sleep(0.1)
 
-    def front(self):
-        """Kachel des Programms im Vordergrund (fuer die heisse Ecke), sonst None.
-        1. Aktives Fenster wurde beim Start einer Kachel zugeordnet (Flatpak & Co.) -> diese.
-        2. Prozess-ID des aktiven Fensters gehoert zu einem gestarteten Programm -> dieses.
-        3. Sonst: unter den Programmen, denen sich kein Fenster zuordnen laesst, das zuletzt gestartete bzw.
-           nach vorn geholte."""
-        running = self.running()
-        if not running:
-            return None
-        with self.lock:
-            procs = {t: p for t, p in self.procs.items() if t in running}
-            recent = list(self.recent)
-            claimed = {t: set(w) for t, w in self.claimed.items() if t in running}
-        act = active_window()
-        for tid, ws in claimed.items():
-            if act in ws:
-                return tid
+    @staticmethod
+    def _owner_map(procs):
         owner = {}
         for tid, proc in procs.items():
             for pid in session_pids(proc.pid):
                 owner[pid] = tid
+        return owner
+
+    def front_exact(self, act=None, wl=None):
+        """Kachel des aktiven Fensters anhand exakter Zuordnung (claimed / PID), ohne recent-Fallback."""
+        running = self.running()
+        if not running or not act:
+            return None
+        with self.lock:
+            procs = {t: p for t, p in self.procs.items() if t in running}
+            claimed = {t: set(w) for t, w in self.claimed.items() if t in running}
+        for tid, ws in claimed.items():
+            if act in ws:
+                return tid
+        owner = self._owner_map(procs)
+        wins = windows() if wl is None else wl
+        pid = next((p for w, p, _ in wins if int(w, 16) == act), None)
+        if not pid:
+            pid = vsx11.window_pid(act)
+        return owner.get(pid)
+
+    def front(self):
+        """Kachel des Programms im Vordergrund (fuer die heisse Ecke), sonst None.
+        1. Aktives Fenster wurde beim Start einer Kachel zugeordnet (Flatpak & Co.) -> diese.
+        2. Prozess-ID des aktiven Fensters gehoert zu einem gestarteten Programm -> dieses.
+        3. Steam-Fenster / Proton-Spiel ohne passende Sitzungs-PID -> "steam".
+        4. Sonst: unter den Programmen, denen sich kein Fenster zuordnen laesst, das zuletzt gestartete bzw.
+           nach vorn geholte."""
+        running = self.running()
+        if not running:
+            return None
+        act = active_window()
         wins = windows()
-        wid = act
-        if wid:
-            pid = next((p for w, p, _ in wins if int(w, 16) == wid), None)
-            if pid in owner:
-                return owner[pid]
+        tid = self.front_exact(act, wins)
+        if tid:
+            return tid
+        if act and "steam" in running:
+            pid, title = next(((p, t) for w, p, t in wins if int(w, 16) == act), (0, ""))
+            if is_steam_window(act, pid, title):
+                return "steam"
+        with self.lock:
+            procs = {t: p for t, p in self.procs.items() if t in running}
+            recent = list(self.recent)
+        owner = self._owner_map(procs)
         seen = {owner[p] for _, p, _ in wins if p in owner}
         cands = [t for t in running if t not in seen] or running
         for tid in reversed(recent):
@@ -5424,6 +5483,54 @@ def app_suspendable(tile_id):
     if a:
         return a.get("cat") == "Emulatoren"
     return tile_id in ROMS.SYSTEM_TO_TILE.values() or tile_id in ROMS.TILE_TO_SYSTEM
+
+
+_GUIDE_HOME_HOLD_DEFAULTS = frozenset({"steam", "steamlink"})
+
+
+def _normalize_guide_home(val):
+    if val is True or val == "tap":
+        return "tap"
+    if val == "hold":
+        return "hold"
+    if val is False or val == "off":
+        return "off"
+    return None
+
+
+def app_guide_home(tile_id):
+    """Guide-/Home-Verhalten fuer eine Kachel: "tap" (sofort), "hold" (erst nach GUIDE_HOLD) oder "off" (aus).
+    Vorrang: "guide_home" an der Kachel (tiles.json), dann im Katalog; Vorgabe fuer Steam/Steam Link: "hold"."""
+    t = find_tile(tile_id) or {}
+    mode = _normalize_guide_home(t.get("guide_home"))
+    if mode is not None:
+        return mode
+    try:
+        a = catalog_app(tile_id)
+    except (OSError, ValueError):
+        a = None
+    if a:
+        mode = _normalize_guide_home(a.get("guide_home"))
+        if mode is not None:
+            return mode
+    return "hold" if tile_id in _GUIDE_HOME_HOLD_DEFAULTS else "tap"
+
+
+def active_guide_home_mode():
+    """Guide-/Home-Verhalten fuer das aktuell aktive Fenster ("tap" | "hold" | "off")."""
+    act = active_window()
+    if not act:
+        return "tap"
+    wl = windows()
+    pid, title = next(((p, t) for w, p, t in wl if int(w, 16) == act), (0, ""))
+    if HOME_TITLE in title:
+        return "tap"
+    tid = APPS.front_exact(act, wl)
+    if tid:
+        return app_guide_home(tid)
+    if is_steam_window(act, pid, title):
+        return app_guide_home("steam")
+    return "tap"
 
 
 # ---------------------------------------------------------------------------
@@ -12923,7 +13030,9 @@ EMU_FULLSCREEN_TILE: dict[str, tuple] = {"mednafen": (None, "alt+Return"),      
 EMU_WM_FULLSCREEN = {"snes9x", "nestopia", "melonds", "stella", "vice", "retroarch"}
 FS_HOLD = 0.8                                # L3 so lange halten -> Vollbild an/aus
 SAVESTATE_HOLD = 0.5                         # Savestate speichern/laden erst nach so langem Halten (nicht aus Versehen)
-HOLD_ACTIONS = {"fullscreen": FS_HOLD, "save": SAVESTATE_HOLD, "load": SAVESTATE_HOLD}   # je Aktion (Kachel egal)
+GUIDE_HOLD = 1.0                             # Guide/Home in Steam so lange halten -> Startseite (kurz: Steam-Menue)
+HOLD_ACTIONS = {"fullscreen": FS_HOLD, "save": SAVESTATE_HOLD, "load": SAVESTATE_HOLD,
+                "guide_home": GUIDE_HOLD}    # je Aktion (Kachel egal)
 
 
 EMU_BIN_KIND = {"pcsx2-qt": "pcsx2", "RMG": "rmg"}   # Paket-Programme, deren Name nicht der Kachel entspricht
@@ -17103,9 +17212,23 @@ def screenshot(how="?"):
 # ---------------------------------------------------------------------------
 #  Gamepad: Guide-Taste -> Startseite nach vorn
 # ---------------------------------------------------------------------------
+def _guide_chord_triggered(ev, dev_rests, ecodes):
+    """True, wenn neben gehaltenem Guide/Home eine andere Eingabe (Chord) kommt – bricht langes Halten ab."""
+    if ev.type == ecodes.EV_KEY and ev.code != ecodes.BTN_MODE and ev.value == 1:
+        return True
+    if ev.type == ecodes.EV_ABS:
+        if ev.code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y) and ev.value != 0:
+            return True
+        if ev.code in dev_rests:
+            v0, lo, hi = dev_rests[ev.code]
+            if abs(ev.value - v0) / ((hi - lo) or 1) > 0.35:
+                return True
+    return False
+
+
 def gamepad_watcher():
     """Controller-Tasten, die VoidStation selbst auswertet (auch wenn ein Programm vorn ist):
-      * Guide/Home: Startseite nach vorn
+      * Guide/Home: Startseite nach vorn (bei Steam / guide_home="hold" erst nach GUIDE_HOLD ohne Chord)
       * L3 lang halten: Vollbild des Emulators vorn an/aus (emu_toggle_fullscreen)
       * Aktionen aus der Tastenbelegung des Emulators, z. B. mGBA: △ speichern, □ laden (je eine halbe Sekunde
         halten, SAVESTATE_HOLD – Antippen tut nichts), L2/R2 halten = spulen
@@ -17243,9 +17366,22 @@ def gamepad_watcher():
             dev = key.fileobj
             try:
                 for ev in dev.read():
-                    if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_MODE and ev.value == 1:
-                        raise_home()
+                    if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_MODE:
+                        gk = (dev.path, "guide_home")
+                        if ev.value == 1:
+                            mode = active_guide_home_mode()
+                            if mode == "tap":
+                                raise_home()
+                            elif mode == "hold":
+                                hold_since[gk] = time.monotonic()
+                                done.discard(gk)
+                        elif ev.value == 0:
+                            hold_since.pop(gk, None)
+                            done.discard(gk)
                         continue
+                    gk = (dev.path, "guide_home")
+                    if gk in hold_since and gk not in done and _guide_chord_triggered(ev, rests.get(dev.path, {}), ecodes):
+                        hold_since.pop(gk, None)
                     if ev.type not in (ecodes.EV_KEY, ecodes.EV_ABS):
                         continue
                     for b, action in acts.get(dev.path, []):
@@ -17264,7 +17400,14 @@ def gamepad_watcher():
         for k, t in list(hold_since.items()):
             if k not in done and time.monotonic() - t >= HOLD_ACTIONS[k[1].rpartition(":")[2]]:
                 done.add(k)
-                fn, args = (emu_toggle_fullscreen, ()) if k[1] == "fullscreen" else (emu_action, (k[1], True))
+                fn: Callable[..., Any]
+                args: tuple[Any, ...]
+                if k[1] == "guide_home":
+                    fn, args = raise_home, ()
+                elif k[1] == "fullscreen":
+                    fn, args = emu_toggle_fullscreen, ()
+                else:
+                    fn, args = emu_action, (k[1], True)
                 threading.Thread(target=fn, args=args, daemon=True).start()
 
 

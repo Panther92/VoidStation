@@ -26,6 +26,7 @@ sys.path.insert(0, str(REPO / "launcher" / "qt"))
 
 import launcher  # noqa: E402
 import vscommon  # noqa: E402
+import vsx11  # noqa: E402
 
 
 def _load_gamepad_helper() -> Any:
@@ -505,6 +506,262 @@ class TestEvdevHelpers(unittest.TestCase):
             dev3.close()
             # 1st toast for dev1, 2nd toast for dev2 after ENODEV reconnect; dev3 after wake is suppressed
             self.assertEqual(pad.names, ["RivalPlay PC Controller", "RivalPlay PC Controller"])
+
+
+class TestSteamGuideHome(unittest.TestCase):
+    def test_vsx11_wm_class_and_prop_int_fallback(self) -> None:
+        def fake_tool(*cmd: str, timeout: int = 2) -> str | None:
+            _ = timeout
+            prop = cmd[-1]
+            if prop == "WM_CLASS":
+                return 'WM_CLASS(STRING) = "steamwebhelper", "steam"\n'
+            if prop == "STEAM_BIGPICTURE":
+                return "STEAM_BIGPICTURE(CARDINAL) = 1\n"
+            if prop == "MISSING_CLASS":
+                return "WM_CLASS:  not found.\n"
+            return "STEAM_GAME:  not found.\n"
+
+        with mock.patch.object(vsx11, "_open", return_value=False), mock.patch.object(vsx11, "_tool", side_effect=fake_tool):
+            self.assertEqual(vsx11.wm_class(0x1234), ("steamwebhelper", "steam"))
+            self.assertEqual(vsx11.prop_int(0x1234, "STEAM_BIGPICTURE"), 1)
+            self.assertEqual(vsx11.prop_int(0x1234, "STEAM_GAME"), 0)
+
+        with (
+            mock.patch.object(vsx11, "_open", return_value=False),
+            mock.patch.object(vsx11, "_tool", return_value="WM_CLASS:  not found.\n"),
+        ):
+            self.assertEqual(vsx11.wm_class(0x1234), ("", ""))
+
+    def test_app_guide_home_defaults_and_overrides(self) -> None:
+        with mock.patch.object(launcher, "find_tile", return_value=None), mock.patch.object(launcher, "catalog_app", return_value=None):
+            self.assertEqual(launcher.app_guide_home("steam"), "hold")
+            self.assertEqual(launcher.app_guide_home("steamlink"), "hold")
+            self.assertEqual(launcher.app_guide_home("firefox"), "tap")
+            self.assertEqual(launcher.app_guide_home("gba"), "tap")
+
+        with mock.patch.object(launcher, "find_tile", return_value=None), mock.patch.object(
+            launcher, "catalog_app", return_value={"id": "custom", "guide_home": "hold"}
+        ):
+            self.assertEqual(launcher.app_guide_home("custom"), "hold")
+
+        for val, want in ((True, "tap"), ("tap", "tap"), ("hold", "hold"), (False, "off"), ("off", "off")):
+            with mock.patch.object(launcher, "find_tile", return_value={"id": "steam", "guide_home": val}):
+                self.assertEqual(launcher.app_guide_home("steam"), want)
+
+    def test_is_steam_window_detection(self) -> None:
+        with (
+            mock.patch.object(vsx11, "prop_int", side_effect=lambda _w, name: 1 if name == "STEAM_BIGPICTURE" else 0),
+            mock.patch.object(vsx11, "wm_class", return_value=("", "")),
+            mock.patch.object(vsx11, "window_pid", return_value=0),
+        ):
+            self.assertTrue(launcher.is_steam_window(0x100, 0, ""))
+            self.assertFalse(launcher.is_steam_window(0x100, 0, launcher.HOME_TITLE))
+
+        with (
+            mock.patch.object(vsx11, "prop_int", side_effect=lambda _w, name: 1245620 if name == "STEAM_GAME" else 0),
+            mock.patch.object(vsx11, "wm_class", return_value=("", "")),
+            mock.patch.object(vsx11, "window_pid", return_value=0),
+        ):
+            self.assertTrue(launcher.is_steam_window(0x101, 0, "Elden Ring"))
+
+        for inst, cls in (("steamwebhelper", "steam"), ("steam_app_1245620", "steam_app_1245620")):
+            with (
+                mock.patch.object(vsx11, "prop_int", return_value=0),
+                mock.patch.object(vsx11, "wm_class", return_value=(inst, cls)),
+                mock.patch.object(vsx11, "window_pid", return_value=0),
+            ):
+                self.assertTrue(launcher.is_steam_window(0x102, 0, "Game"))
+
+        with (
+            mock.patch.object(vsx11, "prop_int", return_value=0),
+            mock.patch.object(vsx11, "wm_class", return_value=("", "")),
+            mock.patch.object(vsx11, "window_pid", return_value=0),
+        ):
+            self.assertTrue(launcher.is_steam_window(0x103, 0, "Steam Big Picture Mode"))
+            self.assertFalse(launcher.is_steam_window(0x104, 0, "Mozilla Firefox"))
+
+        with (
+            mock.patch.object(vsx11, "prop_int", return_value=0),
+            mock.patch.object(vsx11, "wm_class", return_value=("Navigator", "firefox")),
+            mock.patch.object(vsx11, "window_pid", return_value=999999),
+            mock.patch.object(Path, "read_text", return_value="firefox\n"),
+            mock.patch.object(Path, "read_bytes", return_value=b"PATH=/usr/bin\x00SteamAppId=1245620\x00"),
+        ):
+            self.assertTrue(launcher.is_steam_window(0x105, 999999, "Game Launcher"))
+
+        with (
+            mock.patch.object(vsx11, "prop_int", return_value=0),
+            mock.patch.object(vsx11, "wm_class", return_value=("mgba-qt", "mgba-qt")),
+            mock.patch.object(vsx11, "window_pid", return_value=999999),
+            mock.patch.object(Path, "read_text", return_value="mgba-qt\n"),
+            mock.patch.object(Path, "read_bytes", return_value=b"PATH=/usr/bin\x00"),
+        ):
+            self.assertFalse(launcher.is_steam_window(0x106, 999999, "mGBA"))
+
+    def test_active_guide_home_mode_respects_foreground(self) -> None:
+        wins = [("0x00000010", 10, launcher.HOME_TITLE), ("0x00000020", 20, "Steam Big Picture Mode"), ("0x00000030", 30, "Firefox")]
+        with (
+            mock.patch.object(launcher, "windows", return_value=wins),
+            mock.patch.object(launcher, "find_tile", return_value=None),
+            mock.patch.object(launcher, "catalog_app", return_value=None),
+        ):
+            with (
+                mock.patch.object(launcher, "active_window", return_value=0x10),
+                mock.patch.object(launcher.APPS, "front_exact", return_value="steam"),
+            ):
+                self.assertEqual(launcher.active_guide_home_mode(), "tap")
+
+            with (
+                mock.patch.object(launcher, "active_window", return_value=0x20),
+                mock.patch.object(launcher.APPS, "front_exact", return_value="steam"),
+            ):
+                self.assertEqual(launcher.active_guide_home_mode(), "hold")
+
+            with (
+                mock.patch.object(launcher, "active_window", return_value=0x30),
+                mock.patch.object(launcher.APPS, "front_exact", return_value="firefox"),
+                mock.patch.object(launcher, "is_steam_window", return_value=False),
+            ):
+                self.assertEqual(launcher.active_guide_home_mode(), "tap")
+
+            with (
+                mock.patch.object(launcher, "active_window", return_value=0x20),
+                mock.patch.object(launcher.APPS, "front_exact", return_value=None),
+                mock.patch.object(launcher, "is_steam_window", return_value=True),
+            ):
+                self.assertEqual(launcher.active_guide_home_mode(), "hold")
+
+            with (
+                mock.patch.object(launcher, "active_window", return_value=0x20),
+                mock.patch.object(launcher.APPS, "front_exact", return_value="steam"),
+                mock.patch.object(launcher, "find_tile", return_value={"id": "steam", "guide_home": False}),
+            ):
+                self.assertEqual(launcher.active_guide_home_mode(), "off")
+
+    def test_gamepad_watcher_guide_tap_hold_chord_and_jitter(self) -> None:
+        class _StopLoop(BaseException):
+            pass
+
+        class _GuideFakeDev(_FakeDev):
+            def capabilities(self) -> dict[int, Any]:
+                return {1: [304, 316, 317], 3: [(0, types.SimpleNamespace(value=0, min=-32768, max=32767))]}
+
+        def ev(etype: int, code: int, value: int) -> Any:
+            return types.SimpleNamespace(type=etype, code=code, value=value)
+
+        fake_ecodes = types.SimpleNamespace(
+            EV_KEY=1,
+            EV_ABS=3,
+            BTN_SOUTH=304,
+            BTN_MODE=316,
+            BTN_THUMBL=317,
+            ABS_X=0,
+            ABS_HAT0X=16,
+            ABS_HAT0Y=17,
+            BTN={304: "BTN_SOUTH", 316: "BTN_MODE", 317: "BTN_THUMBL"},
+            KEY={},
+        )
+        dev: Any = None
+        fake_evdev = types.SimpleNamespace(
+            list_devices=lambda: ["/dev/input/event99"],
+            InputDevice=lambda _path: dev,
+            ecodes=fake_ecodes,
+        )
+
+        # Sequence:
+        # 1) mode="tap": press BTN_MODE -> immediate raise_home
+        # 2) mode="hold": short tap (down, 0.02s, up, 0.10s) -> no raise_home
+        # 3) mode="hold": chord (BTN_MODE down + BTN_SOUTH down, 0.10s, up) -> cancelled, no raise_home
+        # 4) mode="hold": chord (>35% ABS_X, 0.10s, up) -> cancelled, no raise_home
+        # 5) mode="hold": small jitter (<35% ABS_X) + hold past GUIDE_HOLD -> 1x raise_home
+        # 6) mode="off": BTN_MODE down + hold past GUIDE_HOLD -> no raise_home
+        modes = iter(["tap", "hold", "hold", "hold", "hold", "off"])
+        script: list[tuple[str, list[Any], float]] = [
+            ("read", [ev(1, 316, 1), ev(1, 316, 0)], 0.0),
+            ("read", [ev(1, 316, 1)], 0.0),
+            ("idle", [], 0.02),
+            ("read", [ev(1, 316, 0)], 0.0),
+            ("idle", [], 0.10),
+            ("read", [ev(1, 316, 1), ev(1, 304, 1)], 0.0),
+            ("idle", [], 0.10),
+            ("read", [ev(1, 316, 0), ev(1, 304, 0)], 0.0),
+            ("read", [ev(1, 316, 1), ev(3, 0, 26000)], 0.0),
+            ("idle", [], 0.10),
+            ("read", [ev(1, 316, 0), ev(3, 0, 0)], 0.0),
+            ("read", [ev(1, 316, 1), ev(3, 0, 4000)], 0.0),
+            ("idle", [], 0.10),
+            ("read", [ev(1, 316, 0), ev(3, 0, 0)], 0.0),
+            ("read", [ev(1, 316, 1)], 0.0),
+            ("idle", [], 0.10),
+            ("read", [ev(1, 316, 0)], 0.0),
+            ("stop", [], 0.0),
+        ]
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "event99"
+            p.write_text("x", encoding="utf-8")
+            fd = os.open(p, os.O_RDONLY)
+            dev = _GuideFakeDev(str(p), fd)
+            fake_evdev.list_devices = lambda: [str(p)]
+            raised_events: list[threading.Event] = []
+
+            def fake_raise_home() -> bool:
+                e = threading.Event()
+                e.set()
+                raised_events.append(e)
+                return True
+
+            class _FakeSel:
+                def __init__(self) -> None:
+                    self.devs: list[Any] = []
+
+                def register(self, d: Any, _events: Any) -> None:
+                    self.devs.append(d)
+
+                def unregister(self, d: Any) -> None:
+                    if d in self.devs:
+                        self.devs.remove(d)
+
+                def select(self, timeout: float = 1.0) -> list[tuple[Any, int]]:
+                    _ = timeout
+                    if not script:
+                        raise _StopLoop()
+                    kind, evs, sleep_s = script.pop(0)
+                    if kind == "stop":
+                        raise _StopLoop()
+                    if sleep_s > 0:
+                        time.sleep(sleep_s)
+                    if kind == "idle":
+                        return []
+                    dev.reads.append(evs)
+                    return [(types.SimpleNamespace(fileobj=d), 1) for d in list(self.devs)]
+
+            hold_backup = dict(launcher.HOLD_ACTIONS)
+            try:
+                launcher.HOLD_ACTIONS["guide_home"] = 0.06
+                with (
+                    mock.patch.dict(sys.modules, {"evdev": fake_evdev}),
+                    mock.patch.object(selectors, "DefaultSelector", _FakeSel),
+                    mock.patch.object(launcher, "gamepads", return_value=[{"path": str(p), "id": "pad0", "name": dev.name}]),
+                    mock.patch.object(launcher, "sdl_probe", return_value=[]),
+                    mock.patch.object(launcher, "pad_roles", return_value=({"l3": {"key": 317}}, "test")),
+                    mock.patch.object(launcher, "EMU_KEYS", {}),
+                    mock.patch.object(launcher, "active_guide_home_mode", side_effect=lambda: next(modes)),
+                    mock.patch.object(launcher, "raise_home", side_effect=fake_raise_home),
+                    mock.patch.object(launcher, "_evdev_alive", return_value=True),
+                    mock.patch.object(launcher, "log"),
+                ):
+                    with self.assertRaises(_StopLoop):
+                        launcher.gamepad_watcher()
+                # Wait briefly for daemon thread from hold dispatch
+                deadline = time.monotonic() + 1.0
+                while len(raised_events) < 2 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(len(raised_events), 2)
+            finally:
+                launcher.HOLD_ACTIONS.clear()
+                launcher.HOLD_ACTIONS.update(hold_backup)
+                dev.close()
 
 
 if __name__ == "__main__":

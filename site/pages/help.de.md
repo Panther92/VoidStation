@@ -125,7 +125,7 @@ Jede VoidStation hat eine Windows-Freigabe. Am PC im Explorer `\\<rechnername>\s
 
 Emulatoren gibt es im AppCenter unter *Emulatoren*. ROMs kommen in die Freigabe unter `share/ROMs/<System>`, zum Beispiel `gba`, `gbc`, `snes`, `nes`, `psx`, `psp`, `nds`, `gamecube` oder `dreamcast`. Die Emulator-Kachel zeigt dann eine Spieleliste; ohne Spiele startet der Emulator direkt. Game-Boy-Color-Spiele (`gbc`) zeigt die mGBA-Kachel zusammen mit `gba`; DOSBox Staging startet fertig eingerichtet mit `share/ROMs/dos` als Laufwerk C.
 
-Ein laufendes Spiel gehört zur Kachel: Nach <kbd>Guide</kbd> / <kbd>Win</kbd> holt die Kachel es mit <kbd>A</kbd> zurück, <kbd>Y</kbd> oder *App schließen* in der Ecke beenden es. Solange die Startseite oder ein anderes Programm vorn ist, hält der Emulator an und läuft danach genau an der Stelle weiter (gilt nicht für Steam und Netzwerkspiele).
+Ein laufendes Spiel gehört zur Kachel: Nach <kbd>Guide</kbd> / <kbd>Win</kbd> holt die Kachel es mit <kbd>A</kbd> zurück, <kbd>Y</kbd> oder *App schließen* in der Ecke beenden es. Solange die Startseite oder ein anderes Programm vorn ist, hält der Emulator an und läuft danach genau an der Stelle weiter (gilt nicht für Steam und Netzwerkspiele). In Steam (Big Picture und Steam-Spiele) öffnet kurzes Drücken von <kbd>Guide</kbd> das Steam-Menü bzw. Overlay; etwa eine Sekunde Halten wechselt zur Startseite (<kbd>Win</kbd> und die Ecke unten rechts funktionieren immer sofort).
 
 ## Programmvorschau beim Fernsehen {#epg}
 

@@ -8,6 +8,9 @@ Hotfixes dazu `## 2026.11.1 – …`. Neues kommt zuerst unter `## Testing – <
 ganz oben; die Nummer vergibt `vspub --release` bzw. `vspub --hotfix` beim Freigeben (siehe `RELEASING.md`).
 Ältere Versionen (bis 0.15.0) tragen noch Nummern nach dem alten Schema.
 
+## 2026.12.5 – 2026-12-19
+- **Steam: Guide-/Home-Taste löst keinen Rücksprung mehr aus**: Im Big-Picture-Modus und in Steam-Spielen öffnet kurzes Drücken der Guide-/Home-Taste am Controller jetzt nur das Steam-Menü bzw. Overlay, ohne gleichzeitig zur VoidStation-Startseite und wieder zurück zu springen. Etwa eine Sekunde Halten (ohne weitere Eingabe) wechselt weiterhin zur Startseite; in allen anderen Programmen sowie mit <kbd>Win</kbd> oder der Ecke unten rechts bleibt der direkte Wechsel unverändert (pro Kachel über `"guide_home"` konfigurierbar)
+
 ## 2026.12.4 – 2026-12-11
 - **Kabelgebundene USB-Controller nach Neustart und Standby**: Kabelgebundene Controller (etwa XInput- und Drittanbieter-PC-Controller) bekommen jetzt kein USB-Stromsparen und kein Standby-Wecken mehr (Tastaturen, Mäuse und USB-Fernbedienungen wecken weiter). Beim Systemstart sowie nach dem Aufwachen aus dem Standby werden angeschlossene USB-Controller automatisch sauber neu eingebunden, und sowohl die Oberfläche als auch die Guide-/Screenshot-Überwachung erkennen getrennte oder neu angelegte Eingabegeräte nach dem Standby zuverlässig wieder – ohne das USB-Kabel ab- und wieder anzustecken. Mit `voidstation-gamepad status` lässt sich der Zustand prüfen, mit `sudo voidstation-gamepad off` bei Bedarf abschalten
 - Discord: Startete nach der Installation nicht („Discord failed to open“). Discord liefert seit Version 1.0.173 (7. Dezember) einen neuen Starter aus, der die eigentliche App beim ersten Start nachlädt – VoidStation hat ihn noch wie das alte Startskript über `sh` aufgerufen. Neue Installationen starten ihn jetzt direkt, bestehende stellt das Update um
