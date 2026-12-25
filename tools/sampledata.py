@@ -66,7 +66,9 @@ COUNTRIES = [{"code": c, "n": n} for c, n in [("DE", 212), ("AT", 48), ("CH", 61
 SETTINGS: dict[str, Any] = {
     "lang": LANG, "langs": LANGS,
     "scale": float(os.environ.get("SCALE", "1.25")), "scales": [1, 1.25, 1.5, 1.75, 2, 2.25],
-    "theme": "default-dark", "themes": ["default-dark", "default-light", "high-contrast", "nord"],
+    "theme": "default-dark",
+    "themes": sorted(p.stem for p in (REPO / "launcher" / "web" / "themes").glob("*.css"))
+              or ["default-dark", "default-light", "high-contrast", "nord", "xmas", "xmas-hearth", "xmas-light", "xmas-nordic"],
     "cursor": {"theme": "Bibata-Modern-Ice", "size": 48,
                "themes": [{"id": "Bibata-Modern-Ice", "label": "Hell"}, {"id": "Bibata-Modern-Classic", "label": "Dunkel"}],
                "sizes": [32, 48, 64, 80, 96]},
@@ -85,7 +87,7 @@ SETTINGS: dict[str, Any] = {
          "formats": [{"id": "a2dp:auto", "key": "audio.fmt.auto", "label": ""}, {"id": "a2dp:aac", "key": "", "label": "AAC"},
                      {"id": "a2dp:sbc", "key": "", "label": "SBC"}], "format": "a2dp:auto", "mic": False, "micAvail": True}]},
     "volume": {"level": 40, "muted": False},
-    "sounds": {"on": True, "volume": 70, "preset": "void", "presets": ["void", "retro", "minimal"], "custom": 0},
+    "sounds": {"on": True, "volume": 70, "preset": "void", "presets": ["void", "retro", "minimal", "xmas"], "custom": 0},
     "net": {"hostname": "wohnzimmer", "addresses": [{"iface": "enp1s0", "ip": "192.168.178.42"}],
             "links": [{"dev": "enp1s0", "type": "wired", "connected": True, "name": "Kabelgebundene Verbindung 1",
                        "ip": "192.168.178.42", "internet": True}],

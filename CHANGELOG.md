@@ -8,6 +8,9 @@ Hotfixes dazu `## 2026.11.1 – …`. Neues kommt zuerst unter `## Testing – <
 ganz oben; die Nummer vergibt `vspub --release` bzw. `vspub --hotfix` beim Freigeben (siehe `RELEASING.md`).
 Ältere Versionen (bis 0.15.0) tragen noch Nummern nach dem alten Schema.
 
+## 2026.12.6 – 2026-12-25
+- **Weihnachts-Farbschemata und festlicher Klangstil**: Einstellungen → Design bietet vier neue Farbschemata – „Weihnachten“, „Weihnachten (Hell)“, „Weihnachten (Winternacht)“ und „Weihnachten (Kaminfeuer)“. Auf der Startseite fällt dazu Schnee (beim Kaminfeuer steigen Funken auf), je nach Farbschema mit Lichterkette, Sternen, Polarlicht oder Kaminglut. Die Effekte pausieren dort nach 45 Sekunden ohne Eingabe und solange eine Unterseite oder ein Programm offen ist; ohne Grafikbeschleunigung sind sie ein stehendes Bild. Dazu passt unter Einstellungen → Ton der neue Klangstil „Weihnachten“ mit Celesta, Glockenspiel und Schlittenglocken
+
 ## 2026.12.5 – 2026-12-19
 - **Steam: Guide-/Home-Taste löst keinen Rücksprung mehr aus**: Im Big-Picture-Modus und in Steam-Spielen öffnet kurzes Drücken der Guide-/Home-Taste am Controller jetzt nur das Steam-Menü bzw. Overlay, ohne gleichzeitig zur VoidStation-Startseite und wieder zurück zu springen. Etwa eine Sekunde Halten (ohne weitere Eingabe) wechselt weiterhin zur Startseite; in allen anderen Programmen sowie mit <kbd>Win</kbd> oder der Ecke unten rechts bleibt der direkte Wechsel unverändert (pro Kachel über `"guide_home"` konfigurierbar)
 

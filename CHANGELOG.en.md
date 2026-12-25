@@ -8,6 +8,9 @@ hotfixes to it `## 2026.11.1 – …`. New changes go first under `## Testing �
 at the top; `vspub --release` or `vspub --hotfix` assigns the number when releasing (see `RELEASING.md`).
 Older versions (up to 0.15.0) still use the old numbering.
 
+## 2026.12.6 – 2026-12-25
+- **Christmas color schemes and a festive sound style**: Settings → Appearance offers four new color schemes – “Xmas”, “Xmas (Light)”, “Xmas (Winter Night)” and “Xmas (Cozy Hearth)”. Snow falls on the home screen (sparks rise with Cozy Hearth), joined by a string of lights, stars, northern lights or a glowing hearth depending on the scheme. There the effects pause after 45 seconds without input and while a subpage or a program is open; without graphics acceleration they are a still picture. To match, Settings → Sound has the new “Xmas” style with celesta, glockenspiel and sleigh bells
+
 ## 2026.12.5 – 2026-12-19
 - **Steam: Guide/Home button no longer bounces back and forth**: In Big Picture mode and Steam games, pressing the controller's Guide/Home button briefly now opens only the Steam menu or overlay without simultaneously switching to the VoidStation start screen and jumping back. Holding Guide for about one second (without another input) still returns to the start screen; all other apps as well as <kbd>Win</kbd> and the bottom right corner continue to switch immediately (configurable per tile via `"guide_home"`)
 
