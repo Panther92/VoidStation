@@ -355,7 +355,7 @@ Layer {
         audioPost("/api/audio/mic", { key: d.key, on: on }, Ui.t(on ? "audio.micOn" : "audio.micOff"))
     }
     function setAudioAuto(on) { audioPost("/api/audio/auto", { on: on }, "") }
-    readonly property var sndConf: sett && sett.sounds ? sett.sounds : ({ on: true, volume: 70, preset: "void", presets: ["void", "retro", "minimal"], custom: 0 })
+    readonly property var sndConf: sett && sett.sounds ? sett.sounds : ({ on: true, volume: 70, preset: "void", presets: ["void", "retro", "minimal", "xmas"], custom: 0 })
     function setSounds(body, sampleEvent) {
         var nextOn = body.on !== undefined ? !!body.on : !!sndConf.on
         var nextVol = body.volume !== undefined ? body.volume : (sndConf.volume || 70)
@@ -1175,7 +1175,7 @@ Layer {
                 visible: !!s.sndConf.on
                 label: Ui.t("audio.soundsPreset")
                 Repeater {
-                    model: s.sndConf.presets || ["void", "retro", "minimal"]
+                    model: s.sndConf.presets || ["void", "retro", "minimal", "xmas"]
                     Pill {
                         property string key: "sndp" + modelData
                         text: Ui.t("audio.soundsPreset." + modelData, null, modelData)

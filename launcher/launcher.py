@@ -1042,7 +1042,7 @@ def available_themes():
         found = [p.stem for p in sorted(td.glob("*.css"))]
         if found:
             return found
-    return ["default-dark", "default-light", "high-contrast", "nord"]
+    return ["default-dark", "default-light", "high-contrast", "nord", "xmas", "xmas-hearth", "xmas-light", "xmas-nordic"]
 
 
 def _global_settings_raw() -> dict[str, Any]:

@@ -6,6 +6,8 @@ import QtQuick.Shapes
 Item {
     id: bg
     property string wallpaper: ""
+    property bool fx: true                       // false: ohne Theme-Effekte
+    property bool fxRunning: true
     Rectangle { anchors.fill: parent; color: Ui.c.bgMain }
     Shape {
         anchors.fill: parent
@@ -45,6 +47,16 @@ Item {
         gradient: Gradient {
             GradientStop { position: 0; color: "#8c0a0b0d" }
             GradientStop { position: 1; color: "#d90a0b0d" }
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: bg.fx && !!(Ui.c.fxScene)
+        sourceComponent: Component {
+            ThemeFx {
+                running: bg.fxRunning
+                hasWallpaper: !!bg.wallpaper
+            }
         }
     }
 }
