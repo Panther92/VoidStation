@@ -1541,14 +1541,14 @@ class H(S.H):
                 STATE["padmouse"] = bool(body.get("on"))
             if p.endswith("/sounds"):
                 snd = S.SETTINGS.setdefault("sounds", {"on": True, "volume": 70, "preset": "void",
-                                                      "presets": ["void", "retro", "minimal"], "custom": 0})
+                                                      "presets": ["void", "retro", "minimal", "xmas"], "custom": 0})
                 if "on" in body:
                     snd["on"] = bool(body["on"])
                     aprefs["ui_sounds"] = snd["on"]
                 if "volume" in body:
                     snd["volume"] = max(1, min(100, int(round(float(body["volume"])))))
                     aprefs["ui_sounds_volume"] = snd["volume"]
-                if body.get("preset") in ("void", "retro", "minimal"):
+                if body.get("preset") in ("void", "retro", "minimal", "xmas"):
                     snd["preset"] = body["preset"]
                     aprefs["ui_sounds_preset"] = snd["preset"]
             if p.endswith("/osk"):

@@ -23,7 +23,7 @@ from typing import Callable
 SR = 48000
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO / "launcher" / "web" / "sounds"
-PRESETS = ("void", "retro", "minimal")
+PRESETS = ("void", "retro", "minimal", "xmas")
 
 
 # ---------------------------------------------------------------------------
@@ -462,10 +462,101 @@ def _build_minimal(rng: random.Random) -> dict[str, list[list[float]]]:
     return sounds
 
 
+# ---------------------------------------------------------------------------
+#  Preset 4: XMAS (warme Celesta-/Glockenspiel-Klaenge + zarter Schlittenglocken-Schimmer)
+# ---------------------------------------------------------------------------
+def _build_xmas(rng: random.Random) -> dict[str, list[list[float]]]:
+    sounds: dict[str, list[list[float]]] = {}
+    bell = ((2, 0.24), (3, 0.08), (4, 0.04))
+
+    # navigate: zarter Celesta-Tupfer + feiner Schlittenglocken-Hauch
+    nav = _zeros(0.068)
+    _mix_into(nav, _synth_sweep(0.058, 783.99, 770.0, harmonics=((2, 0.16), (3, 0.05)), att_ms=2.0, dec_exp=7.2), 0.0, 0.72)
+    _mix_into(nav, _noise_burst(rng, 0.022, lp_hz=9500.0, hp_hz=4200.0, dec_exp=10.5, amp=0.09), 0.0, 1.0)
+    sounds["navigate"] = [_finalize_mono(nav, 0.50)]
+
+    # select: funkelnder Glockenspiel-Zweiklang (G5 -> C6)
+    sel = _zeros(0.22)
+    _mix_into(sel, _synth_sweep(0.11, 783.99, 783.99, harmonics=bell, att_ms=2.0, dec_exp=5.4), 0.0, 0.72)
+    _mix_into(sel, _synth_sweep(0.17, 1046.50, 1046.50, harmonics=bell, att_ms=2.0, dec_exp=4.4), 0.036, 0.85)
+    _mix_into(sel, _noise_burst(rng, 0.028, lp_hz=9500.0, hp_hz=4200.0, dec_exp=9.5, amp=0.08), 0.028, 1.0)
+    sounds["select"] = [_finalize_mono(_reverb_tail(sel, ((22.0, 0.20), (47.0, 0.12)), lp_hz=4400.0), 0.64)]
+
+    # back: weicher warmer Abstieg (E5 -> C5)
+    bak = _zeros(0.16)
+    _mix_into(bak, _synth_sweep(0.085, 659.25, 650.0, harmonics=((2, 0.16), (3, 0.04)), att_ms=2.5, dec_exp=6.0), 0.0, 0.70)
+    _mix_into(bak, _synth_sweep(0.12, 523.25, 515.0, harmonics=((2, 0.14),), att_ms=2.5, dec_exp=5.2), 0.034, 0.78)
+    sounds["back"] = [_finalize_mono(_reverb_tail(bak, ((24.0, 0.15),), lp_hz=3000.0), 0.58)]
+
+    # group: sanftes Glocken-Arpeggio (C5 -> E5 -> G5) + luftiger Schneeschimmer
+    grp = _zeros(0.24)
+    _mix_into(grp, _noise_burst(rng, 0.09, lp_hz=9500.0, hp_hz=4200.0, att_ms=14.0, dec_exp=6.0, amp=0.09), 0.0, 1.0)
+    for off, f in ((0.0, 523.25), (0.035, 659.25), (0.072, 783.99)):
+        _mix_into(grp, _synth_sweep(0.14, f, f, harmonics=bell, att_ms=3.0, dec_exp=5.0), off, 0.58)
+    sounds["group"] = [_finalize_mono(_reverb_tail(grp, ((24.0, 0.20), (52.0, 0.12)), lp_hz=4200.0), 0.62)]
+
+    # toggle: klarer Kristall-Schalter (G5 -> B5)
+    tog = _zeros(0.14)
+    _mix_into(tog, _synth_sweep(0.08, 783.99, 987.77, sweep_exp=0.65, harmonics=((2, 0.20), (3, 0.06)), att_ms=2.0, dec_exp=6.2), 0.0, 0.80)
+    _mix_into(tog, _noise_burst(rng, 0.024, lp_hz=9500.0, hp_hz=4200.0, dec_exp=10.0, amp=0.08), 0.004, 1.0)
+    sounds["toggle"] = [_finalize_mono(_reverb_tail(tog, ((20.0, 0.14),), lp_hz=3800.0), 0.58)]
+
+    # volume: ruhiger warmer Celesta-Ton
+    vol = _synth_sweep(0.062, 698.46, 698.46, harmonics=((2, 0.14),), att_ms=2.5, dec_exp=7.5)
+    sounds["volume"] = [_finalize_mono(vol, 0.48)]
+
+    # notify: festlicher Dreiklang-Gruss (G5 -> B5 -> D6)
+    ntf = _zeros(0.36)
+    for off, f, g in ((0.0, 783.99, 0.62), (0.065, 987.77, 0.68), (0.135, 1174.66, 0.78)):
+        _mix_into(ntf, _synth_sweep(0.20, f, f, harmonics=bell, att_ms=3.0, dec_exp=4.2), off, g)
+    _mix_into(ntf, _noise_burst(rng, 0.045, lp_hz=9500.0, hp_hz=4200.0, att_ms=4.0, dec_exp=8.0, amp=0.07), 0.12, 1.0)
+    sounds["notify"] = [_finalize_mono(_reverb_tail(ntf, ((26.0, 0.22), (56.0, 0.13), (88.0, 0.07)), lp_hz=4600.0), 0.62)]
+
+    # error: sanfte gedämpfte Holz-/Glocken-Warnung (D4 -> A3)
+    err = _zeros(0.24)
+    _mix_into(err, _synth_sweep(0.10, 293.66, 275.0, harmonics=((2, 0.12),), att_ms=3.0, dec_exp=6.0), 0.0, 0.78)
+    _mix_into(err, _synth_sweep(0.13, 220.00, 198.0, harmonics=((2, 0.10),), att_ms=3.0, dec_exp=5.2), 0.095, 0.82)
+    sounds["error"] = [_finalize_mono(_lowpass(err, 2200.0), 0.60)]
+
+    # startup: warmer Weihnachts-Klangteppich (C5 - E5 - G5 - C6) in Stereo
+    st_l, st_r = _zeros(1.15), _zeros(1.15)
+    pad = _lowpass(_synth_sweep(0.95, 261.63, 261.63, harmonics=((2, 0.20), (3, 0.08)), att_ms=40.0, dec_exp=2.6, tail_ms=140.0), 1800.0)
+    _mix_into(st_l, pad, 0.0, 0.42)
+    _mix_into(st_r, pad, 0.008, 0.42)
+    for idx, (off, freq) in enumerate([(0.04, 523.25), (0.14, 659.25), (0.24, 783.99), (0.36, 1046.50)]):
+        t = _synth_sweep(0.68, freq, freq, harmonics=bell, att_ms=5.0, dec_exp=3.4, tail_ms=120.0)
+        _mix_into(st_l, t, off, 0.72 if idx % 2 == 0 else 0.46)
+        _mix_into(st_r, t, off + 0.005, 0.46 if idx % 2 == 0 else 0.72)
+    sh = _noise_burst(rng, 0.16, lp_hz=9500.0, hp_hz=4200.0, att_ms=25.0, dec_exp=5.0, amp=0.06)
+    _mix_into(st_l, sh, 0.34, 1.0)
+    _mix_into(st_r, sh, 0.355, 1.0)
+    l_f, r_f = _finalize_stereo(
+        _reverb_tail(st_l, ((28.0, 0.22), (62.0, 0.14), (96.0, 0.08)), lp_hz=4200.0),
+        _reverb_tail(st_r, ((34.0, 0.22), (68.0, 0.14), (104.0, 0.08)), lp_hz=4200.0),
+        0.70,
+    )
+    sounds["startup"] = [l_f, r_f]
+
+    # shutdown: ruhiges Wiegenlied-Ausklingen (G5 -> E5 -> C5) in Stereo
+    sd_l, sd_r = _zeros(1.05), _zeros(1.05)
+    for idx, (off, freq) in enumerate([(0.02, 783.99), (0.19, 659.25), (0.37, 523.25)]):
+        t = _synth_sweep(0.58, freq, freq * 0.992, harmonics=bell, att_ms=10.0, dec_exp=3.4, tail_ms=110.0)
+        _mix_into(sd_l, t, off, 0.64 if idx % 2 == 0 else 0.48)
+        _mix_into(sd_r, t, off + 0.006, 0.48 if idx % 2 == 0 else 0.64)
+    l_s, r_s = _finalize_stereo(
+        _reverb_tail(sd_l, ((28.0, 0.20), (60.0, 0.10)), lp_hz=3200.0),
+        _reverb_tail(sd_r, ((34.0, 0.20), (66.0, 0.10)), lp_hz=3200.0),
+        0.64,
+    )
+    sounds["shutdown"] = [l_s, r_s]
+    return sounds
+
+
 BUILDERS: dict[str, Callable[[random.Random], dict[str, list[list[float]]]]] = {
     "void": _build_void,
     "retro": _build_retro,
     "minimal": _build_minimal,
+    "xmas": _build_xmas,
 }
 
 

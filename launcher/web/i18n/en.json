@@ -204,6 +204,7 @@
   "audio.soundsPreset.void": "Void",
   "audio.soundsPreset.retro": "Retro",
   "audio.soundsPreset.minimal": "Minimal",
+  "audio.soundsPreset.xmas": "Xmas",
   "audio.soundsVol": "Volume",
   "audio.soundsCustomOne": "1 custom sound active",
   "audio.soundsCustomMany": "{n} custom sounds active",
