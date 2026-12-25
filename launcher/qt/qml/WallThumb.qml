@@ -23,7 +23,7 @@ Focusable {
         width: parent.width - 4
         height: parent.height - cap.height - 2
         clip: true
-        Background { anchors.fill: parent; wallpaper: wt.source; veil: false }
+        Background { anchors.fill: parent; wallpaper: wt.source; veil: false; fx: false }
     }
     Item {
         id: cap

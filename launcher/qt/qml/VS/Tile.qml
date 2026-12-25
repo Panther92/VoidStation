@@ -50,6 +50,13 @@ Focusable {
             color: "#000000"
             opacity: t.pressedNow ? 0.1 : 0
         }
+        Rectangle {                                // dezente Oberkante fuer festliche Themes (z. B. Gold-/Eis-Schimmer)
+            anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+            height: Math.max(1, Math.round(Ui.f))
+            color: Ui.c.fxTileRim || "transparent"
+            visible: !!Ui.c.fxTileRim
+            z: 52
+        }
     }
     transform: Translate { id: shift; x: 0; y: 0 }
     Component.onCompleted: {

@@ -66,7 +66,9 @@ COUNTRIES = [{"code": c, "n": n} for c, n in [("DE", 212), ("AT", 48), ("CH", 61
 SETTINGS: dict[str, Any] = {
     "lang": LANG, "langs": LANGS,
     "scale": float(os.environ.get("SCALE", "1.25")), "scales": [1, 1.25, 1.5, 1.75, 2, 2.25],
-    "theme": "default-dark", "themes": ["default-dark", "default-light", "high-contrast", "nord"],
+    "theme": "default-dark",
+    "themes": sorted(p.stem for p in (REPO / "launcher" / "web" / "themes").glob("*.css"))
+              or ["default-dark", "default-light", "high-contrast", "nord", "xmas", "xmas-hearth", "xmas-light", "xmas-nordic"],
     "wallpaper": {"name": "", "url": "", "items": [], "dir": "Wallpapers"},      # qt-preview.py: VS_WALLPAPERS=DIR
     "cursor": {"theme": "Bibata-Modern-Ice", "size": 48,
                "themes": [{"id": "Bibata-Modern-Ice", "label": "Hell"}, {"id": "Bibata-Modern-Classic", "label": "Dunkel"}],

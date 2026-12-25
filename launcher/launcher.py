@@ -1043,7 +1043,7 @@ def available_themes():
         found = [p.stem for p in sorted(td.glob("*.css"))]
         if found:
             return found
-    return ["default-dark", "default-light", "high-contrast", "nord"]
+    return ["default-dark", "default-light", "high-contrast", "nord", "xmas", "xmas-hearth", "xmas-light", "xmas-nordic"]
 
 
 # Hintergrundbild der Startseite, je Profil ("wallpaper" in den Profil-Einstellungen): Name einer Bilddatei aus
